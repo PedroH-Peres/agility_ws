@@ -1,0 +1,15 @@
+[submodule "src/openflex/src/openflex/openarmx_integrated_description"]
+	path = src/openflex/openarmx_integrated_description
+	url = https://github.com/OpenFleX-Wheeled-Humanoid/openarmx_integrated_description.git
+[submodule "src/openflex/src/openflex/openarmx_description"]
+	path = src/openflex/openarmx_description
+	url = https://github.com/OpenFleX-Wheeled-Humanoid/openarmx_description.git
+[submodule "src/openflex/src/openflex/openarmx_head_description"]
+	path = src/openflex/openarmx_head_description
+	url = https://github.com/OpenFleX-Wheeled-Humanoid/openarmx_head_description.git
+[submodule "src/openflex/src/openflex/lift_slide_description"]
+	path = src/openflex/lift_slide_description
+	url = https://github.com/OpenFleX-Wheeled-Humanoid/lift_slide_description.git
+[submodule "src/openflex/src/openflex/base_model_interface_layer"]
+	path = src/openflex/base_model_interface_layer
+	url = https://github.com/OpenFleX-Wheeled-Humanoid/base_model_interface_layer.git

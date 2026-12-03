@@ -1,0 +1,30 @@
+# ROS 2 / Colcon
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.swp
+*.tmp
+*~
+
+# Simulation logs
+*.log
+*.bag
+*.db3
+*.mcap
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
