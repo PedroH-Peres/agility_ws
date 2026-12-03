@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+
+<sdf version="1.8">
+    <world name="agility_world">
+
+        <!-- Physics configuration -->
+        <physics name="physics" type="ignored">
+            <max_step_size>0.001</max_step_size>
+            <real_time_factor>1.0</real_time_factor>
+        </physics>
+
+        <gravity>0 0 -9.81</gravity>
+
+        <!-- Gazebo system plugins -->
+        <plugin
+            filename="libignition-gazebo-physics-system.so"
+            name="ignition::gazebo::systems::Physics"/>
+
+        <plugin
+            filename="libignition-gazebo-user-commands-system.so"
+            name="ignition::gazebo::systems::UserCommands"/>
+
+        <plugin
+            filename="libignition-gazebo-scene-broadcaster-system.so"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+
+        <!-- Lighting -->
+        <light type="directional" name="sun">
+            <pose>0 0 10 0 0 0</pose>
+            <cast_shadows>false</cast_shadows>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+            <direction>-0.5 0.1 -0.9</direction>
+        </light>
+
+        <!-- Ground plane -->
+        <model name="ground_plane">
+            <static>true</static>
+
+            <link name="link">
+
+                <collision name="collision">
+                    <geometry>
+                        <plane>
+                            <normal>0 0 1</normal>
+                            <size>20 20</size>
+                        </plane>
+                    </geometry>
+                </collision>
+
+                <visual name="visual">
+                    <geometry>
+                        <plane>
+                            <normal>0 0 1</normal>
+                            <size>20 20</size>
+                        </plane>
+                    </geometry>
+
+                    <material>
+                        <ambient>0.5 0.5 0.5 1</ambient>
+                        <diffuse>0.5 0.5 0.5 1</diffuse>
+                    </material>
+                </visual>
+
+            </link>
+        </model>
+
+    </world>
+</sdf>

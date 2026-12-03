@@ -4,7 +4,13 @@
 ![Gazebo](https://img.shields.io/badge/Gazebo-Fortress-orange)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04-E95420?logo=ubuntu&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-In_Development-yellow)
+<p align="center">
+  <img src="docs/images/agility_rviz.png" width="700">
+</p>
 
+<p align="center">
+  <i>Agility A2 Flex Ultra — RViz2 visualization</i>
+</p>
 ## Overview
 
 ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based on the OpenFleX robot description.

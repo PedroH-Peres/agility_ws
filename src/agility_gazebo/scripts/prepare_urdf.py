@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+
+import argparse
+import xml.etree.ElementTree as ET
+
+from pathlib import Path
+from ament_index_python.packages import get_package_share_directory
+import hashlib
+import math
+import numpy as np
+import trimesh
+
+from urllib.parse import urlparse, unquote
+
+def fix_head_inertia(root):
+    """
+    Add missing inertial properties using the
+    OpenFleX MuJoCo reference model.
+    """
+
+    head_links = [
+        'head_pitch_link',
+        'head_yaw_link'
+    ]
+
+    for name in head_links:
+
+        link = root.find(f"./link[@name='{name}']")
+
+        if link is None:
+            raise RuntimeError(f'Link not found: {name}')
+
+        if link.find('inertial') is not None:
+            continue
+
+        inertial = ET.SubElement(link, 'inertial')
+
+        ET.SubElement(inertial, 'origin', {
+            'xyz': '0 0 0',
+            'rpy': '0 0 0'
+        })
+
+        ET.SubElement(inertial, 'mass', {
+            'value': '0.5'
+        })
+
+        ET.SubElement(inertial, 'inertia', {
+            'ixx': '0.002',
+            'ixy': '0.0',
+            'ixz': '0.0',
+            'iyy': '0.002',
+            'iyz': '0.0',
+            'izz': '0.002'
+        })
+
+        print(f'[FIX] Added inertia: {name}')
+
+
+def remove_real_hardware(root):
+    """
+    Remove original ros2_control hardware interfaces.
+    Simulated interfaces will be added later.
+    """
+
+    for control in root.findall('ros2_control'):
+
+        name = control.get('name')
+
+        root.remove(control)
+
+        print(f'[REMOVE] Hardware interface: {name}')
+
+
+def resolve_mesh_paths(root):
+    """
+    Convert package:// mesh references into
+    absolute file paths.
+    """
+
+    count = 0
+
+    for mesh in root.iter('mesh'):
+
+        filename = mesh.get('filename', '')
+
+        if not filename.startswith('package://'):
+            continue
+
+        relative_uri = filename.removeprefix('package://')
+
+        package, relative_path = relative_uri.split('/', 1)
+
+        package_dir = Path(
+            get_package_share_directory(package)
+        )
+
+        mesh_path = (
+            package_dir / relative_path
+        ).resolve()
+
+        if not mesh_path.is_file():
+            raise FileNotFoundError(
+                f'Mesh not found: {mesh_path}'
+            )
+
+        mesh.set('filename', mesh_path.as_uri())
+
+        count += 1
+
+    print(f'[FIX] Resolved {count} mesh references')
+
+def fix_negative_collision_scales(root, output_dir):
+    """
+    Bake negative collision mesh scales into mesh vertices
+    to ensure compatibility with the DART physics engine.
+    """
+
+    mesh_dir = Path(output_dir) / 'generated_meshes'
+    mesh_dir.mkdir(parents=True, exist_ok=True)
+
+    corrected = 0
+    generated = {}
+
+    for link in root.findall('link'):
+
+        for collision in link.findall('collision'):
+
+            mesh_element = collision.find('geometry/mesh')
+
+            if mesh_element is None:
+                continue
+
+            scale = [
+                float(value)
+                for value in mesh_element.get(
+                    'scale', '1 1 1'
+                ).split()
+            ]
+
+            if len(scale) != 3 or any(
+                value == 0 or not math.isfinite(value)
+                for value in scale
+            ):
+                raise ValueError(
+                    f'Invalid scale in {link.get("name")}: {scale}'
+                )
+
+            if all(value > 0 for value in scale):
+                continue
+
+            # Resolve the original mesh path
+            filename = mesh_element.get('filename')
+            parsed = urlparse(filename)
+
+            if parsed.scheme == 'file':
+                original_path = Path(unquote(parsed.path))
+            elif not parsed.scheme:
+                original_path = Path(filename)
+            else:
+                raise ValueError(
+                    f'Unsupported mesh URI: {filename}'
+                )
+
+            original_path = original_path.resolve()
+
+            if not original_path.is_file():
+                raise FileNotFoundError(original_path)
+
+            # Reuse meshes with identical transformations
+            key = (str(original_path), tuple(scale))
+
+            if key not in generated:
+
+                digest = hashlib.sha256(
+                    repr(key).encode()
+                ).hexdigest()[:12]
+
+                new_path = mesh_dir / (
+                    f'{original_path.stem}_{digest}.stl'
+                )
+
+                geometry = trimesh.load(
+                    str(original_path),
+                    force='mesh',
+                    process=False
+                )
+
+                if (
+                    not isinstance(geometry, trimesh.Trimesh)
+                    or len(geometry.faces) == 0
+                ):
+                    raise RuntimeError(
+                        f'Invalid mesh: {original_path}'
+                    )
+
+                # Apply the complete scale, including reflection
+                transform = np.diag([
+                    scale[0],
+                    scale[1],
+                    scale[2],
+                    1.0
+                ])
+
+                geometry.apply_transform(transform)
+
+                geometry.export(str(new_path))
+
+                generated[key] = new_path
+
+                print(f'[MESH] Generated: {new_path.name}')
+
+            new_path = generated[key]
+
+            # Scale is already incorporated into the vertices
+            mesh_element.set(
+                'filename',
+                new_path.resolve().as_uri()
+            )
+
+            mesh_element.set('scale', '1 1 1')
+
+            corrected += 1
+
+            print(
+                f'[FIX] Collision: {link.get("name")} '
+                f'{scale} -> [1, 1, 1]'
+            )
+
+    print('\n===== COLLISION MESH CORRECTION =====')
+    print(f'Corrected references: {corrected}')
+    print(f'Generated mesh files: {len(generated)}')
+
+
+
+def validate_model(root):
+
+    links = {
+        link.get('name'): link
+        for link in root.findall('link')
+    }
+
+    movable_joints = [
+        joint
+        for joint in root.findall('joint')
+        if joint.get('type') != 'fixed'
+    ]
+
+    missing_inertia = []
+
+    for joint in movable_joints:
+
+        child = joint.find('child').get('link')
+
+        link = links[child]
+
+        if link.find('inertial') is None:
+            missing_inertia.append(child)
+
+    if missing_inertia:
+        raise RuntimeError(
+            f'Missing inertia: {missing_inertia}'
+        )
+
+    total_mass = sum(
+        float(mass.get('value'))
+        for mass in root.findall('link/inertial/mass')
+    )
+
+    print('\n===== SIMULATION MODEL =====')
+    print(f'Links: {len(links)}')
+    print(f'Movable joints: {len(movable_joints)}')
+    print(f'Total mass: {total_mass:.3f} kg')
+    print('All movable links have inertial properties.')
+
+
+def main():
+
+    parser = argparse.ArgumentParser(
+        description='Prepare OpenFleX URDF for Gazebo'
+    )
+
+    parser.add_argument('--input', required=True)
+    parser.add_argument('--output', required=True)
+
+    args = parser.parse_args()
+
+    tree = ET.parse(args.input)
+    root = tree.getroot()
+
+    output = Path(args.output).resolve()
+
+    output.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    # Physical model corrections
+    fix_head_inertia(root)
+
+    # Remove real hardware interfaces
+    remove_real_hardware(root)
+
+    # Resolve original mesh references
+    resolve_mesh_paths(root)
+
+    # Fix negative collision scales
+    fix_negative_collision_scales(
+        root,
+        output.parent
+    )
+
+    # Validate the resulting model
+    validate_model(root)
+
+    ET.indent(tree, space='  ')
+
+    tree.write(
+        output,
+        encoding='utf-8',
+        xml_declaration=True
+    )
+
+    print(f'\n[SUCCESS] Model saved to: {output}')
+
+
+
+if __name__ == '__main__':
+    main()
