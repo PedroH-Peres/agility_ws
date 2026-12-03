@@ -11,6 +11,7 @@
 <p align="center">
   <i>Agility A2 Flex Ultra — RViz2 visualization</i>
 </p>
+
 ## Overview
 
 ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based on the OpenFleX robot description.
@@ -76,6 +77,32 @@ ros2 launch agility_description display.launch.py
 
 The Joint State Publisher GUI allows independent visualization of the robot joints.
 
+## Gazebo Simulation
+
+Launch the simulation environment:
+
+```bash
+ros2 launch agility_gazebo simulation.launch.py
+```
+
+The simulation launch automatically performs:
+
+- Xacro to URDF generation.
+- Missing inertial properties correction.
+- Real hardware interface removal.
+- Mesh path resolution.
+- Negative collision mesh scale correction.
+- URDF to SDF conversion and validation.
+- Robot spawning in Gazebo Fortress.
+
+Custom initial position:
+
+```bash
+ros2 launch agility_gazebo simulation.launch.py \
+    robot_name:=agility_01 \
+    x:=0.0 y:=0.0 z:=0.2
+```
+
 ## Project Structure
 
 ```text
@@ -100,7 +127,7 @@ agility_ws/
 - [x] OpenFleX description integration
 - [x] URDF/Xacro validation
 - [x] RViz2 visualization
-- [ ] Gazebo integration
+- [x] Gazebo integration
 - [ ] Physics and collision validation
 - [ ] Joint controllers
 - [ ] Mobile base control
