@@ -10,6 +10,7 @@ import xacro
 
 from ament_index_python.packages import get_package_share_directory
 
+import launch.logging
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
@@ -86,9 +87,26 @@ def ensure_no_running_gazebo():
         )
 
 
+def warn_if_dds_not_local():
+    """
+    install/setup.bash keeps DDS on loopback (agility_gazebo env hook).
+    A terminal sourced before that hook existed talks over the network
+    instead and cannot see terminals that have it (and vice versa).
+    """
+
+    if not os.environ.get('CYCLONEDDS_URI'):
+        launch.logging.get_logger('agility_gazebo').warning(
+            'CYCLONEDDS_URI is not set: this terminal sourced the '
+            'workspace before the local DDS setup existed. Run '
+            '"source install/setup.bash" again, or other terminals '
+            '(teleop, ros2 CLI) will not see this simulation.'
+        )
+
+
 def launch_setup(context):
 
     ensure_no_running_gazebo()
+    warn_if_dds_not_local()
 
     gazebo_dir = Path(
         get_package_share_directory('agility_gazebo')

@@ -232,6 +232,47 @@ def fix_negative_collision_scales(root, output_dir):
 
 
 
+def relax_zero_limits(root):
+    """
+    Joints start at 0. When 0 is also a joint limit (fingers, arm
+    joint4), DART's limit constraint can catch the joint a hair past
+    the limit after the model settles, and while a limit is active it
+    overrides the velocity servo, freezing the joint for good. Move
+    such limits slightly away from 0 so the rest position (and the
+    nominal "closed" command 0) stay strictly inside the range.
+    """
+
+    margins = {'prismatic': 0.001, 'revolute': 0.01}
+    relaxed = 0
+
+    for joint in root.findall('joint'):
+
+        margin = margins.get(joint.get('type'))
+        limit = joint.find('limit')
+
+        if margin is None or limit is None:
+            continue
+
+        lower = float(limit.get('lower', '0'))
+        upper = float(limit.get('upper', '0'))
+
+        if lower == 0.0:
+            limit.set('lower', str(-margin))
+        elif upper == 0.0:
+            limit.set('upper', str(margin))
+        else:
+            continue
+
+        relaxed += 1
+        print(
+            f'[FIX] Limit at rest position: {joint.get("name")} '
+            f'[{lower}, {upper}] -> '
+            f'[{limit.get("lower")}, {limit.get("upper")}]'
+        )
+
+    print(f'[FIX] Relaxed {relaxed} joint limits at the rest position')
+
+
 def validate_model(root):
 
     links = {
@@ -296,6 +337,9 @@ def main():
 
     # Physical model corrections
     fix_head_inertia(root)
+
+    # Keep the rest position off DART joint limits
+    relax_zero_limits(root)
 
     # Remove real hardware interfaces
     remove_real_hardware(root)

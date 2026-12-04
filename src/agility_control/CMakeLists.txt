@@ -13,6 +13,7 @@ install(
 install(
     PROGRAMS
         scripts/swerve_kinematics.py
+        scripts/agility_teleop.py
     DESTINATION lib/${PROJECT_NAME}
 )
 

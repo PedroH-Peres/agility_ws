@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Keep ROS 2 (CycloneDDS) traffic on the loopback interface, so the
+  simulation does not depend on the Wi-Fi network: an IP change or a
+  shared network otherwise breaks or pollutes DDS communication.
+
+  Applied automatically by `source install/setup.bash` (env-hooks/
+  agility_dds.sh.in) unless CYCLONEDDS_URI is already set.
+
+  ROS_LOCALHOST_ONLY is not used because Humble's setup.bash resets it
+  to 0 every time it is sourced.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo"/>
+      </Interfaces>
+      <!-- lo is not multicast-capable: discover peers by unicast -->
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <!-- Gazebo, nodes, spawners and CLI tools: well above the default 9 -->
+      <MaxAutoParticipantIndex>100</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer address="localhost"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

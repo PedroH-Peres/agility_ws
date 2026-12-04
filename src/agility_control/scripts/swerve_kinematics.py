@@ -9,6 +9,11 @@ so its steering angle is atan2(v_iy, v_ix) and its rolling speed is
 |v_i| / wheel_radius. Steering is limited to +/- pi/2, so an angle
 outside that range is flipped by pi and the wheel spins backwards.
 Without a recent command the wheels stop and keep their angle.
+
+The commanded twist is rate limited before the kinematics: the robot's
+center of mass sits ~0.53 m high and ~0.16 m behind the front axle, so
+braking harder than ~3 m/s^2 tips it forward. A step from +0.3 to
+-0.3 m/s in one 20 ms cycle would be ~30 m/s^2.
 """
 
 import math
@@ -36,12 +41,17 @@ class SwerveKinematics(Node):
         self.declare_parameter('steering_limit', math.pi / 2)
         self.declare_parameter('cmd_timeout', 0.5)
         self.declare_parameter('rate', 50.0)
+        # Well below the ~3 m/s^2 tipping limit (see module docstring)
+        self.declare_parameter('max_linear_accel', 1.0)
+        self.declare_parameter('max_angular_accel', 2.0)
 
         self.radius = self.get_parameter('wheel_radius').value
         half_base = self.get_parameter('wheelbase').value / 2.0
         half_track = self.get_parameter('track_width').value / 2.0
         self.limit = self.get_parameter('steering_limit').value
         self.timeout = self.get_parameter('cmd_timeout').value
+        self.max_linear_accel = self.get_parameter('max_linear_accel').value
+        self.max_angular_accel = self.get_parameter('max_angular_accel').value
 
         self.positions = {
             'fl': (half_base, half_track),
@@ -53,6 +63,10 @@ class SwerveKinematics(Node):
         self.angles = {wheel: 0.0 for wheel in WHEELS}
         self.cmd = Twist()
         self.last_cmd_time = None
+
+        # Rate-limited twist actually sent to the wheels
+        self.vx = self.vy = self.wz = 0.0
+        self.last_update = None
 
         self.create_subscription(Twist, 'cmd_vel', self.on_cmd, 10)
 
@@ -68,7 +82,8 @@ class SwerveKinematics(Node):
 
         self.get_logger().info(
             f'radius {self.radius} m, wheelbase {2 * half_base} m, '
-            f'track {2 * half_track} m'
+            f'track {2 * half_track} m, max accel '
+            f'{self.max_linear_accel} m/s^2 {self.max_angular_accel} rad/s^2'
         )
 
     def on_cmd(self, msg):
@@ -106,14 +121,49 @@ class SwerveKinematics(Node):
 
         return angle, speed / self.radius
 
+    def limit_rate(self, target_vx, target_vy, target_wz):
+        """Move the sent twist toward the target within the accel limits."""
+
+        now = self.get_clock().now()
+
+        if self.last_update is None:
+            self.last_update = now
+            return
+
+        dt = (now - self.last_update).nanoseconds * 1e-9
+        self.last_update = now
+
+        # Simulation paused (sim time frozen): keep the current twist
+        if dt <= 0.0:
+            return
+
+        # Linear: limit the change as a vector so direction changes
+        # (e.g. forward to sideways) are bounded too
+        dvx = target_vx - self.vx
+        dvy = target_vy - self.vy
+        change = math.hypot(dvx, dvy)
+        max_change = self.max_linear_accel * dt
+
+        if change > max_change:
+            dvx *= max_change / change
+            dvy *= max_change / change
+
+        self.vx += dvx
+        self.vy += dvy
+
+        max_turn = self.max_angular_accel * dt
+        self.wz += max(-max_turn, min(max_turn, target_wz - self.wz))
+
     def update(self):
 
         if self.active():
-            vx = self.cmd.linear.x
-            vy = self.cmd.linear.y
-            wz = self.cmd.angular.z
+            self.limit_rate(
+                self.cmd.linear.x, self.cmd.linear.y, self.cmd.angular.z
+            )
         else:
-            vx = vy = wz = 0.0
+            self.limit_rate(0.0, 0.0, 0.0)
+
+        vx, vy, wz = self.vx, self.vy, self.wz
 
         speeds = []
 

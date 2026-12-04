@@ -13,4 +13,9 @@ install(
     DESTINATION share/${PROJECT_NAME}
 )
 
+# Loopback-only DDS when sourcing the workspace (see config/cyclonedds_localhost.xml)
+ament_environment_hooks(
+    "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/agility_dds.sh.in"
+)
+
 ament_package()

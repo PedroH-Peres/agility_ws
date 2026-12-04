@@ -1,0 +1,6 @@
+# Keep ROS 2 (CycloneDDS) traffic on this machine (loopback), so the
+# simulation does not depend on the network. Applied when sourcing
+# install/setup.bash; a CYCLONEDDS_URI set by the user is kept.
+if [ -z "$CYCLONEDDS_URI" ]; then
+  export CYCLONEDDS_URI="file://@CMAKE_INSTALL_PREFIX@/share/@PROJECT_NAME@/config/cyclonedds_localhost.xml"
+fi
