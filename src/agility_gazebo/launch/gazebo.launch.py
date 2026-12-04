@@ -1,6 +1,8 @@
 import os
 import signal
-import subprocess
+import uuid
+
+from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -20,23 +22,46 @@ def is_true(context, name):
     return value.lower() in ('true', '1', 'yes')
 
 
+# Every Gazebo process started by this launch inherits this variable,
+# including a server that ends up orphaned or in its own process group
+SESSION_VARIABLE = 'AGILITY_GAZEBO_SESSION'
+SESSION_ID = uuid.uuid4().hex
+
+
+def gazebo_processes():
+    """PIDs of the Gazebo processes started by this launch."""
+
+    marker = f'{SESSION_VARIABLE}={SESSION_ID}'.encode()
+    pids = []
+
+    for entry in Path('/proc').iterdir():
+
+        if not entry.name.isdigit():
+            continue
+
+        try:
+            cmdline = (entry / 'cmdline').read_bytes()
+            environ = (entry / 'environ').read_bytes()
+        except OSError:
+            continue
+
+        if b'gazebo' in cmdline and marker in environ.split(b'\0'):
+            pids.append(int(entry.name))
+
+    return pids
+
+
 def kill_gazebo(context):
     """
     With gz_ros2_control loaded, rclcpp takes over SIGINT/SIGTERM
     inside Gazebo, so Ctrl+C only stops the controller_manager and
-    the 'ign gazebo server' child can be left orphaned. Force-stop
-    the Gazebo processes of this launch's process group (orphans
-    keep it; Gazebo started from other terminals does not share it).
+    the 'ign gazebo server' child is left orphaned. Force-stop every
+    Gazebo process of this launch session.
     """
 
-    result = subprocess.run(
-        ['pgrep', '-g', str(os.getpgrp()), '-f', '^ign gazebo'],
-        capture_output=True, text=True
-    )
-
-    for pid in result.stdout.split():
+    for pid in gazebo_processes():
         try:
-            os.kill(int(pid), signal.SIGKILL)
+            os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
 
@@ -116,8 +141,14 @@ def launch_setup(context):
         )
     )
 
+    session_marker = SetEnvironmentVariable(
+        name=SESSION_VARIABLE,
+        value=SESSION_ID
+    )
+
     return [
         gazebo_resources,
+        session_marker,
         stop_gazebo,
         gazebo
     ]

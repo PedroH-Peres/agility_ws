@@ -6,8 +6,9 @@ plugin to a URDF already prepared by agility_gazebo/prepare_urdf.py.
 Commanded joints and their command interface are read from the
 controllers YAML, so adding a controller there is enough to expose
 its joints. Every other movable joint gets state interfaces only, so
-joint_state_broadcaster publishes the full robot state. Mimic joints
-are skipped: robot_state_publisher computes them from their parent.
+joint_state_broadcaster publishes the full robot state. URDF mimic
+joints must be commanded together with their parent (see
+check_mimic_joint).
 """
 
 import argparse
@@ -66,6 +67,23 @@ def commanded_joints(controllers_file):
     return commands
 
 
+def check_mimic_joint(name, mimic, commands):
+    """
+    gz_ros2_control's own mimic coupling (<param name="mimic">) is not
+    used: it silently drops the mimic joint's velocity command in some
+    runs, leaving that finger still. Mimic joints are instead commanded
+    directly by the same controller as the joint they mimic.
+    """
+
+    parent = mimic.get('joint')
+
+    if parent in commands and name not in commands:
+        raise RuntimeError(
+            f'{parent} is commanded but its mimic joint {name} is not: '
+            'add it to the same controller or it will not move in Gazebo'
+        )
+
+
 def add_ros2_control(root, commands):
 
     if root.find('ros2_control') is not None:
@@ -103,12 +121,10 @@ def add_ros2_control(root, commands):
 
         name = joint.get('name')
 
-        if joint.find('mimic') is not None:
-            if name in commands:
-                raise RuntimeError(
-                    f'Mimic joint {name} cannot be commanded'
-                )
-            continue
+        mimic = joint.find('mimic')
+
+        if mimic is not None:
+            check_mimic_joint(name, mimic, commands)
 
         element = ET.SubElement(control, 'joint', {'name': name})
 

@@ -16,7 +16,7 @@
 
 ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based on the OpenFleX robot description.
 
-The project aims to provide a simulation environment for the future development and validation of robotic maintenance tasks in high-voltage power transmission systems.
+The project aims to provide a simulation environment for the future development and validation of robotic maintenance tasks.
 
 ## Objectives
 

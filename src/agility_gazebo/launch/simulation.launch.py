@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import subprocess
@@ -50,7 +51,32 @@ def ensure_no_running_gazebo():
         capture_output=True, text=True
     )
 
-    pids = result.stdout.split()
+    # Instances in another ROS domain / Gazebo partition do not
+    # interfere, so only those sharing ours are a conflict
+    keys = ('ROS_DOMAIN_ID', 'IGN_PARTITION')
+    ours = {key: os.environ.get(key, '') for key in keys}
+
+    pids = []
+
+    for pid in result.stdout.split():
+
+        try:
+            raw = Path(f'/proc/{pid}/environ').read_bytes()
+        except OSError:
+            continue
+
+        env = dict(
+            item.split(b'=', 1)
+            for item in raw.split(b'\0') if b'=' in item
+        )
+
+        theirs = {
+            key: env.get(key.encode(), b'').decode()
+            for key in keys
+        }
+
+        if theirs == ours:
+            pids.append(pid)
 
     if pids:
         raise RuntimeError(
@@ -234,6 +260,10 @@ def launch_setup(context):
         arguments=[
             'head_controller',
             'lift_controller',
+            'left_arm_controller',
+            'right_arm_controller',
+            'left_gripper_controller',
+            'right_gripper_controller',
             *SPAWNER_ARGS
         ]
     )
