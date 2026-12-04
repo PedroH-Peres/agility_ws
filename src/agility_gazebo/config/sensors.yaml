@@ -1,0 +1,16 @@
+# Simulated sensors added to the robot by scripts/add_sim_sensors.py.
+# Each entry attaches a Gazebo sensor to a URDF link (frames already exist
+# in the OpenFleX description) and is bridged to ROS through
+# config/ros_gz_bridge.yaml. Set enabled: false to leave a sensor out.
+
+imu:
+  enabled: true
+  type: imu
+  # IMU built into the Livox MID360 (tilted with the lidar: roll -30 deg,
+  # yaw -90 deg from base_link). Use TF to express data in base_link.
+  link: imu_link
+  topic: /imu/data          # Gazebo and ROS topic (sensor_msgs/Imu)
+  update_rate: 200.0        # Hz, simulation time
+  # Gaussian white noise, typical of a MEMS IMU
+  angular_velocity_stddev: 0.0005     # rad/s
+  linear_acceleration_stddev: 0.01    # m/s^2

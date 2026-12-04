@@ -1,0 +1,16 @@
+# Gazebo <-> ROS topic bridges (ros_gz_bridge parameter_bridge).
+# One entry per topic; add the sensors of config/sensors.yaml here.
+
+# Simulation clock, used by every node with use_sim_time
+- ros_topic_name: /clock
+  gz_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: ignition.msgs.Clock
+  direction: GZ_TO_ROS
+
+# IMU of the Livox MID360 (frame imu_link)
+- ros_topic_name: /imu/data
+  gz_topic_name: /imu/data
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: ignition.msgs.IMU
+  direction: GZ_TO_ROS

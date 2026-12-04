@@ -16,7 +16,11 @@
 
 ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based on the OpenFleX robot description.
 
-The project aims to provide a simulation environment for the future development and validation of robotic maintenance tasks.
+The project provides a simulation platform for the future development and validation of robotic maintenance tasks, with focus on electrical maintenance (power outlets, switchgear and high-voltage lines).
+
+The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation and an IMU. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
+
+> The model comes from the public OpenFleX description. Masses, limits and sensors were not checked against the commercial Agility A2 Flex Ultra; confirm them before quantitative studies.
 
 ## Objectives
 
@@ -51,7 +55,7 @@ git lfs install
 git submodule foreach --recursive 'git lfs pull'
 ```
 
-Install dependencies:
+Install dependencies (includes `ros2_control`, `gz_ros2_control`, `ros_gz` and `python3-trimesh`):
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -67,6 +71,34 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
+> After every build, run `source install/setup.bash` again in each terminal you use (or open new terminals).
+
+## Quick Start
+
+```bash
+# Terminal 1: simulation (opens paused)
+ros2 launch agility_gazebo simulation.launch.py
+```
+
+Press **Play** in Gazebo. The controllers are activated once the simulation is running.
+
+```bash
+# Terminal 2: keyboard teleoperation
+ros2 run agility_control agility_teleop.py
+```
+
+| Keys | Action |
+|---|---|
+| `w` / `s`, `a` / `d`, `q` / `e` | Base: forward/back, left/right, turn (hold the key) |
+| `space` | Stop the base |
+| `+` / `-` | Base speed |
+| `r` / `f` | Lift up / down |
+| `i` / `k`, `j` / `l` | Head pitch, head yaw |
+| `z` / `x` | Open/close left / right gripper |
+| `h` | Help |
+
+Stop the simulation with **Ctrl+C** in its terminal (or close the Gazebo window). Do not use Ctrl+Z: it only suspends the processes, which keep running in the background.
+
 ## Robot Visualization
 
 Launch the robot model in RViz2:
@@ -79,42 +111,133 @@ The Joint State Publisher GUI allows independent visualization of the robot join
 
 ## Gazebo Simulation
 
-Launch the simulation environment:
+### Launch arguments
 
 ```bash
-ros2 launch agility_gazebo simulation.launch.py
+ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 ```
 
-The simulation launch automatically performs:
+| Argument | Default | Description |
+|---|---|---|
+| `world` | `factory` | `factory` (electrical maintenance hall) or `empty` (ground plane only) |
+| `collision` | `simple` | `simple`: boxes/cylinders fitted to the collision meshes (near real time); `mesh`: original meshes (accurate contact, several times slower) |
+| `robot_name` | `agility_01` | Model name in Gazebo |
+| `x`, `y`, `z` | `0.0`, `0.0`, `0.2` | Spawn position |
+| `headless` | `false` | Run the Gazebo server without the GUI |
+| `run` | `false` | Start the simulation running instead of paused |
 
-- Xacro to URDF generation.
-- Missing inertial properties correction.
-- Real hardware interface removal.
-- Mesh path resolution.
-- Negative collision mesh scale correction.
-- URDF to SDF conversion and validation.
-- Robot spawning in Gazebo Fortress.
+### Simulation pipeline
 
-Custom initial position:
+The vendor Xacro files are not modified. The launch file generates a simulation model on every run:
+
+1. Xacro to URDF.
+2. `agility_gazebo/scripts/prepare_urdf.py`
+   - adds the missing head inertias (from the OpenFleX MuJoCo model);
+   - moves joint limits that coincide with the rest position slightly away from it (fingers and arm joint 4), see [Known limitations](#known-limitations);
+   - removes the real hardware interfaces;
+   - resolves mesh paths and bakes negative (mirrored) collision mesh scales;
+   - replaces collision meshes by fitted primitives (`collision:=simple`).
+3. `agility_control/scripts/add_sim_control.py` adds the simulated `ros2_control` interface and the `gz_ros2_control` plugin, from `agility_control/config/controllers.yaml`.
+4. `agility_gazebo/scripts/add_sim_sensors.py` adds the sensors of `agility_gazebo/config/sensors.yaml`.
+5. URDF to SDF conversion and validation, then the robot is spawned.
+
+### Controllers
+
+| Controller | Type | Joints | Command topic |
+|---|---|---|---|
+| `joint_state_broadcaster` | Joint state broadcaster | all | publishes `/joint_states` |
+| `head_controller` | Forward position | pitch, yaw | `/head_controller/commands` |
+| `lift_controller` | Forward position | `lift_joint` | `/lift_controller/commands` |
+| `left_arm_controller` | Joint trajectory | `openarmx_left_joint1..7` | `/left_arm_controller/joint_trajectory` |
+| `right_arm_controller` | Joint trajectory | `openarmx_right_joint1..7` | `/right_arm_controller/joint_trajectory` |
+| `left_gripper_controller` | Forward position | `finger_joint1`, `finger_joint2` | `/left_gripper_controller/commands` |
+| `right_gripper_controller` | Forward position | `finger_joint1`, `finger_joint2` | `/right_gripper_controller/commands` |
+| `steering_controller` | Forward position | 4 steering joints | driven by `swerve_kinematics` |
+| `wheel_controller` | Forward velocity | 4 wheels | driven by `swerve_kinematics` |
+
+Examples:
 
 ```bash
-ros2 launch agility_gazebo simulation.launch.py \
-    robot_name:=agility_01 \
-    x:=0.0 y:=0.0 z:=0.2
+# Drive the base (vx, vy in m/s, wz in rad/s); stops 0.5 s after the last message
+ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.2}}'
+
+# Lift (m, -0.75 to 0.40) and head ([pitch, yaw] in rad)
+ros2 topic pub --once /lift_controller/commands std_msgs/msg/Float64MultiArray '{data: [0.2]}'
+ros2 topic pub --once /head_controller/commands std_msgs/msg/Float64MultiArray '{data: [0.2, 0.5]}'
+
+# Gripper: one value per finger, 0.0 (closed) to 0.044 m
+ros2 topic pub --once /left_gripper_controller/commands std_msgs/msg/Float64MultiArray '{data: [0.04, 0.04]}'
+
+# Arm trajectory
+ros2 topic pub --once /left_arm_controller/joint_trajectory trajectory_msgs/msg/JointTrajectory \
+  "{joint_names: [openarmx_left_joint1, openarmx_left_joint2, openarmx_left_joint3, openarmx_left_joint4,
+                  openarmx_left_joint5, openarmx_left_joint6, openarmx_left_joint7],
+    points: [{positions: [-0.5, -0.5, 0.3, 0.8, 0.3, 0.2, 0.3], time_from_start: {sec: 3}}]}"
 ```
+
+`swerve_kinematics` (C++) converts `/cmd_vel` into steering angles and wheel speeds and limits the acceleration to 1.0 m/s² and 2.0 rad/s². The center of mass is about 0.53 m above the ground, and braking harder than about 3 m/s² tips the robot forward.
+
+### Worlds
+
+**`factory`**: 30 x 20 m factory hall. The robot spawns in the main aisle, facing +x.
+
+- **Electrical wall** (north): three switchgear cabinets, wall outlets (NBR 14136) at 0.4 m and 1.1 m, industrial sockets (IEC 60309), cable tray.
+- **High-voltage training bay** (east, fenced, gate on the west side): two poles with crossarms and insulator strings, three-phase conductors at 1.9 m (the grippers reach about 2.1 m with the lift raised), distribution transformer.
+- **Industrial area** (west): pallet racks, pallets and a conveyor.
+
+The environment models are in `agility_gazebo/models` and can be reused in other worlds (`model://wall_outlet`, `model://hv_pole`, ...). The high-voltage bay is a reachable-height training mock-up, not a representation of a real line.
+
+**`empty`**: ground plane only, for quick tests.
+
+### Sensors
+
+| Sensor | Frame | Topic | Rate |
+|---|---|---|---|
+| IMU (Livox MID360 internal IMU) | `imu_link` | `/imu/data` (`sensor_msgs/Imu`) | 200 Hz |
+
+Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to ROS through `agility_gazebo/config/ros_gz_bridge.yaml`. The IMU is mounted with the lidar (roll -30°, yaw -90° from `base_link`), so at rest gravity shows on two of its axes. Use TF to express the data in `base_link`. The orientation is reported in a world-fixed ENU frame.
+
+### Local communication
+
+`source install/setup.bash` sets `CYCLONEDDS_URI` to `agility_gazebo/config/cyclonedds_localhost.xml`, which keeps ROS 2 traffic on this machine. Without it, DDS uses the network interface (e.g. Wi-Fi), and an IP change or a shared network breaks or pollutes the communication. `ROS_LOCALHOST_ONLY` is not used because Humble resets it to 0 every time `setup.bash` is sourced. A `CYCLONEDDS_URI` that you set yourself takes precedence.
+
+### Troubleshooting
+
+- **`ros2 topic list` hangs or shows no simulation topics**: the ROS 2 daemon was started by a terminal without the local DDS configuration. Run `ros2 daemon stop`; the next `ros2` command starts a new daemon with the current terminal's environment. `--no-daemon` bypasses it (e.g. `ros2 topic list --no-daemon`).
+- **The teleop or `ros2` commands do not see the simulation**: both terminals must have run `source install/setup.bash` after the last build (same `CYCLONEDDS_URI` and `ROS_DOMAIN_ID`). The launch file warns if `CYCLONEDDS_URI` is not set.
+- **"Gazebo is already running"**: a previous simulation is still alive (e.g. suspended with Ctrl+Z). Stop it with the `kill` command printed by the launch file.
+
+## Known limitations
+
+- **IMU linear acceleration**: orientation, angular velocity and gravity are correct, but accelerations caused by the robot's motion are mostly missing. DART applies contact (wheel traction) and velocity-servo effects as impulses, which the reported body acceleration does not include.
+- **Physics step**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
+- **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
+- **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
+- **Not simulated yet**: lidar and cameras. Their frames exist in the URDF, but they produce no data.
 
 ## Project Structure
 
 ```text
 agility_ws/
 ├── src/
-│   ├── agility_description/
-│   └── openflex/
+│   ├── agility_description/      # RViz2 visualization launch
+│   ├── agility_gazebo/           # simulation: launch, worlds, models, model preparation, sensors
+│   │   ├── config/               # sensors, ROS-Gazebo bridge, local DDS configuration
+│   │   ├── launch/               # simulation.launch.py, gazebo.launch.py
+│   │   ├── models/               # factory and electrical maintenance models
+│   │   ├── scripts/              # prepare_urdf.py, add_sim_sensors.py
+│   │   └── worlds/               # factory.sdf, empty.sdf
+│   ├── agility_control/          # ros2_control configuration, swerve kinematics, teleop
+│   │   ├── config/               # controllers.yaml
+│   │   ├── scripts/              # add_sim_control.py, agility_teleop.py
+│   │   └── src/                  # swerve_kinematics.cpp
+│   └── openflex/                 # OpenFleX descriptions (submodules, unmodified)
 │       ├── base_model_interface_layer/
 │       ├── lift_slide_description/
 │       ├── openarmx_description/
 │       ├── openarmx_head_description/
 │       └── openarmx_integrated_description/
+├── docs/
 ├── .gitignore
 ├── .gitmodules
 ├── LICENSE
@@ -128,12 +251,18 @@ agility_ws/
 - [x] URDF/Xacro validation
 - [x] RViz2 visualization
 - [x] Gazebo integration
-- [ ] Physics and collision validation
-- [ ] Joint controllers
-- [ ] Mobile base control
+- [x] Basic physics validation (stability, tipping, simplified collisions)
+- [x] Joint controllers (head, lift, arms, grippers)
+- [x] Mobile base control (swerve kinematics from `/cmd_vel`)
+- [x] Keyboard teleoperation
+- [x] Factory / electrical maintenance environment
 - [ ] Sensor simulation
+  - [x] IMU
+  - [ ] Lidar (Livox MID360)
+  - [ ] Cameras (RealSense D435, head camera)
+- [ ] Manipulation-grade hand and finger collisions
 - [ ] Multi-robot simulation
-- [ ] Research Work environment
+- [ ] Research work environment
 
 ## References
 
@@ -141,6 +270,7 @@ agility_ws/
 - [OpenFleX](https://github.com/OpenFleX-Wheeled-Humanoid)
 - [ROS 2 Humble](https://docs.ros.org/en/humble/)
 - [Gazebo Fortress](https://gazebosim.org/docs/fortress/)
+- [gz_ros2_control](https://github.com/ros-controls/gz_ros2_control)
 
 ## License
 

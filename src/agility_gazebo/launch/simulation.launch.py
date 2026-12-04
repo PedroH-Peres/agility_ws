@@ -133,6 +133,8 @@ def launch_setup(context):
     collision = LaunchConfiguration('collision').perform(context)
 
     controllers_file = control_dir / 'config' / 'controllers.yaml'
+    sensors_file = gazebo_dir / 'config' / 'sensors.yaml'
+    bridge_file = gazebo_dir / 'config' / 'ros_gz_bridge.yaml'
 
     # Temporary simulation files
     output_dir = Path(
@@ -141,6 +143,7 @@ def launch_setup(context):
 
     original_urdf = output_dir / 'agility.urdf'
     prepared_urdf = output_dir / 'agility_prepared.urdf'
+    control_urdf = output_dir / 'agility_control.urdf'
     simulation_urdf = output_dir / 'agility_sim.urdf'
     simulation_sdf = output_dir / 'agility_sim.sdf'
 
@@ -170,8 +173,17 @@ def launch_setup(context):
         sys.executable,
         str(control_dir / 'scripts' / 'add_sim_control.py'),
         '--input', str(prepared_urdf),
-        '--output', str(simulation_urdf),
+        '--output', str(control_urdf),
         '--controllers', str(controllers_file)
+    ], check=True)
+
+    # Add the simulated sensors of config/sensors.yaml
+    subprocess.run([
+        sys.executable,
+        str(gazebo_dir / 'scripts' / 'add_sim_sensors.py'),
+        '--input', str(control_urdf),
+        '--output', str(simulation_urdf),
+        '--sensors', str(sensors_file)
     ], check=True)
 
     # Convert URDF to SDF
@@ -235,15 +247,13 @@ def launch_setup(context):
         }]
     )
 
-    # Simulation clock: Gazebo -> ROS only
-    clock_bridge = Node(
+    # Gazebo -> ROS topics (clock and sensors), see config/ros_gz_bridge.yaml
+    ros_gz_bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
-        name='clock_bridge',
+        name='ros_gz_bridge',
         output='screen',
-        arguments=[
-            '/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock'
-        ]
+        parameters=[{'config_file': str(bridge_file)}]
     )
 
     # Spawn robot
@@ -302,7 +312,7 @@ def launch_setup(context):
     return [
         gazebo,
         robot_state_publisher,
-        clock_bridge,
+        ros_gz_bridge,
         spawn_robot,
         swerve_kinematics,
 
