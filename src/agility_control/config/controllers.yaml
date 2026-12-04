@@ -24,6 +24,12 @@ controller_manager:
     right_gripper_controller:
       type: forward_command_controller/ForwardCommandController
 
+    steering_controller:
+      type: forward_command_controller/ForwardCommandController
+
+    wheel_controller:
+      type: forward_command_controller/ForwardCommandController
+
 # Command order: [pitch, yaw]
 head_controller:
   ros__parameters:
@@ -88,3 +94,25 @@ right_gripper_controller:
       - openarmx_right_finger_joint1
       - openarmx_right_finger_joint2
     interface_name: position
+
+# Swerve base, command order: [fl, fr, bl, br]. Normally driven by
+# swerve_kinematics.py from /cmd_vel rather than by hand.
+# Steering angle in rad (-pi/2 to pi/2), positive turns counterclockwise
+steering_controller:
+  ros__parameters:
+    joints:
+      - fl_steering_joint
+      - fr_steering_joint
+      - bl_steering_joint
+      - br_steering_joint
+    interface_name: position
+
+# Wheel speed in rad/s, positive rolls toward the steering direction
+wheel_controller:
+  ros__parameters:
+    joints:
+      - fl_wheel_joint
+      - fr_wheel_joint
+      - bl_wheel_joint
+      - br_wheel_joint
+    interface_name: velocity

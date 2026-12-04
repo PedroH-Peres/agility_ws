@@ -10,4 +10,10 @@ install(
     DESTINATION share/${PROJECT_NAME}
 )
 
+install(
+    PROGRAMS
+        scripts/swerve_kinematics.py
+    DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

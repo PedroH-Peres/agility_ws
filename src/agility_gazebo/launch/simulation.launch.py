@@ -264,8 +264,18 @@ def launch_setup(context):
             'right_arm_controller',
             'left_gripper_controller',
             'right_gripper_controller',
+            'steering_controller',
+            'wheel_controller',
             *SPAWNER_ARGS
         ]
+    )
+
+    # /cmd_vel -> steering_controller and wheel_controller
+    swerve_kinematics = Node(
+        package='agility_control',
+        executable='swerve_kinematics.py',
+        output='screen',
+        parameters=[{'use_sim_time': True}]
     )
 
     return [
@@ -273,6 +283,7 @@ def launch_setup(context):
         robot_state_publisher,
         clock_bridge,
         spawn_robot,
+        swerve_kinematics,
 
         RegisterEventHandler(
             OnProcessExit(

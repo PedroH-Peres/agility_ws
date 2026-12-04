@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 
+import launch.logging
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.actions import IncludeLaunchDescription
@@ -59,16 +60,41 @@ def kill_gazebo(context):
     Gazebo process of this launch session.
     """
 
-    for pid in gazebo_processes():
+    logger = launch.logging.get_logger('agility_gazebo')
+    pids = gazebo_processes()
+
+    for pid in pids:
         try:
             os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
 
+    logger.info(f'Stopped Gazebo processes: {pids or "none left"}')
+
     return []
 
 
+def forward_hangup_to_interrupt():
+    """
+    Closing the terminal sends SIGHUP, which kills ros2 launch at once
+    without running its shutdown (and kill_gazebo), leaving nodes and
+    the Gazebo server orphaned. Treat it like Ctrl+C instead.
+    """
+
+    def on_hangup(signum, frame):
+        os.kill(os.getpid(), signal.SIGINT)
+
+    try:
+        signal.signal(signal.SIGHUP, on_hangup)
+    except ValueError:
+        # Only possible from the main thread; keep default otherwise
+        pass
+
+
 def launch_setup(context):
+
+    forward_hangup_to_interrupt()
+
 
     package_dir = get_package_share_directory(
         'agility_gazebo'
