@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Pallet rack 2.0 x 0.8 x 2.4 m (length along y) with boxes. -->
+<sdf version="1.8">
+  <model name="storage_rack">
+    <static>true</static>
+    <link name="link">
+      <visual name="v_box_1"><pose>-0.38 -0.96 1.2 0 0 0</pose><geometry><box><size>0.06 0.06 2.4</size></box></geometry><material><ambient>0.10 0.35 0.75 1</ambient><diffuse>0.10 0.35 0.75 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_2"><pose>-0.38 0.96 1.2 0 0 0</pose><geometry><box><size>0.06 0.06 2.4</size></box></geometry><material><ambient>0.10 0.35 0.75 1</ambient><diffuse>0.10 0.35 0.75 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_3"><pose>0.38 -0.96 1.2 0 0 0</pose><geometry><box><size>0.06 0.06 2.4</size></box></geometry><material><ambient>0.10 0.35 0.75 1</ambient><diffuse>0.10 0.35 0.75 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_4"><pose>0.38 0.96 1.2 0 0 0</pose><geometry><box><size>0.06 0.06 2.4</size></box></geometry><material><ambient>0.10 0.35 0.75 1</ambient><diffuse>0.10 0.35 0.75 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_5"><pose>0 0 0.45 0 0 0</pose><geometry><box><size>0.8 2.0 0.05</size></box></geometry><material><ambient>0.90 0.45 0.05 1</ambient><diffuse>0.90 0.45 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_6"><pose>0 0 1.25 0 0 0</pose><geometry><box><size>0.8 2.0 0.05</size></box></geometry><material><ambient>0.90 0.45 0.05 1</ambient><diffuse>0.90 0.45 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_7"><pose>0 0 2.05 0 0 0</pose><geometry><box><size>0.8 2.0 0.05</size></box></geometry><material><ambient>0.90 0.45 0.05 1</ambient><diffuse>0.90 0.45 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_8"><pose>0 -0.5 0.675 0 0 0</pose><geometry><box><size>0.5 0.4 0.4</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_9"><pose>0 0.3 0.725 0 0 0</pose><geometry><box><size>0.6 0.5 0.5</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_10"><pose>0 -0.4 1.5 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_11"><pose>0 0.5 1.45 0 0 0</pose><geometry><box><size>0.44999999999999996 0.35 0.35</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_12"><pose>0 0 2.275 0 0 0</pose><geometry><box><size>0.5 0.4 0.4</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_13"><pose>0 0 1.2 0 0 0</pose><geometry><box><size>0.82 1.98 2.396</size></box></geometry></collision>
+    </link>
+  </model>
+</sdf>

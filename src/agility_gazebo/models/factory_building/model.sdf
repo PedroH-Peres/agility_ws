@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!-- Factory hall 30 x 20 m, 6 m walls (open roof), steel columns, cable tray on the north wall and floor safety markings. -->
+<sdf version="1.8">
+  <model name="factory_building">
+    <static>true</static>
+    <link name="link">
+      <visual name="v_box_1"><pose>0 10.15 3 0 0 0</pose><geometry><box><size>30.6 0.3 6.0</size></box></geometry><material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_2"><pose>0 10.15 3.002 0 0 0</pose><geometry><box><size>30.6 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_3"><pose>0 -10.15 3 0 0 0</pose><geometry><box><size>30.6 0.3 6.0</size></box></geometry><material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_4"><pose>0 -10.15 3.002 0 0 0</pose><geometry><box><size>30.6 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_5"><pose>15.15 0 3 0 0 0</pose><geometry><box><size>0.3 20.0 6.0</size></box></geometry><material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_6"><pose>15.15 0 3.002 0 0 0</pose><geometry><box><size>0.3 20.0 5.996</size></box></geometry></collision>
+      <visual name="v_box_7"><pose>-15.15 0 3 0 0 0</pose><geometry><box><size>0.3 20.0 6.0</size></box></geometry><material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_8"><pose>-15.15 0 3.002 0 0 0</pose><geometry><box><size>0.3 20.0 5.996</size></box></geometry></collision>
+      <visual name="v_box_9"><pose>-10 5 3 0 0 0</pose><geometry><box><size>0.3 0.3 6.0</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_10"><pose>-10 5 3 0 0 0</pose><geometry><box><size>0.3 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_11"><pose>-10 5 0.6 0 0 0</pose><geometry><box><size>0.32 0.32 1.2</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_12"><pose>-10 -5 3 0 0 0</pose><geometry><box><size>0.3 0.3 6.0</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_13"><pose>-10 -5 3 0 0 0</pose><geometry><box><size>0.3 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_14"><pose>-10 -5 0.6 0 0 0</pose><geometry><box><size>0.32 0.32 1.2</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_15"><pose>3 7 3 0 0 0</pose><geometry><box><size>0.3 0.3 6.0</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_16"><pose>3 7 3 0 0 0</pose><geometry><box><size>0.3 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_17"><pose>3 7 0.6 0 0 0</pose><geometry><box><size>0.32 0.32 1.2</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_18"><pose>3 -7 3 0 0 0</pose><geometry><box><size>0.3 0.3 6.0</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_19"><pose>3 -7 3 0 0 0</pose><geometry><box><size>0.3 0.3 5.996</size></box></geometry></collision>
+      <visual name="v_box_20"><pose>3 -7 0.6 0 0 0</pose><geometry><box><size>0.32 0.32 1.2</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_21"><pose>-1 9.8 2.6 0 0 0</pose><geometry><box><size>12.0 0.3 0.06</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_22"><pose>-1 9.65 2.63 0 0 0</pose><geometry><box><size>12.0 0.02 0.12</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_23"><pose>-4 9.95 2.3 0 0 0</pose><geometry><box><size>0.2 0.06 0.6</size></box></geometry><material><ambient>0.15 0.15 0.17 1</ambient><diffuse>0.15 0.15 0.17 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_24"><pose>-3 9.95 2.3 0 0 0</pose><geometry><box><size>0.2 0.06 0.6</size></box></geometry><material><ambient>0.15 0.15 0.17 1</ambient><diffuse>0.15 0.15 0.17 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_25"><pose>-2 9.95 2.3 0 0 0</pose><geometry><box><size>0.2 0.06 0.6</size></box></geometry><material><ambient>0.15 0.15 0.17 1</ambient><diffuse>0.15 0.15 0.17 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_26"><pose>-4.25 -1.5 0.001 0 0 0</pose><geometry><box><size>19.5 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_27"><pose>-4.25 1.5 0.001 0 0 0</pose><geometry><box><size>19.5 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_28"><pose>5.75 -4.2 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_29"><pose>5.75 -3.7 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_30"><pose>5.75 -3.2 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_31"><pose>5.75 -2.7 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_32"><pose>5.75 -2.2 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_33"><pose>5.75 -1.7 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_34"><pose>5.75 -1.2 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_35"><pose>5.75 -0.7 0.001 0 0 0.785</pose><geometry><box><size>0.4 0.1 0.002</size></box></geometry><material><ambient>0.95 0.78 0.05 1</ambient><diffuse>0.95 0.78 0.05 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+    </link>
+  </model>
+</sdf>

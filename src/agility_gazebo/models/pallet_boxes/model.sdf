@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- Wooden pallet 1.2 x 1.0 m with stacked boxes. -->
+<sdf version="1.8">
+  <model name="pallet_boxes">
+    <static>true</static>
+    <link name="link">
+      <visual name="v_box_1"><pose>0 0 0.07 0 0 0</pose><geometry><box><size>1.2 1.0 0.14</size></box></geometry><material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_2"><pose>-0.3 -0.25 0.365 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_3"><pose>0.3 -0.25 0.365 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_4"><pose>-0.3 0.25 0.365 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_5"><pose>0.3 0.25 0.365 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_6"><pose>0 0 0.815 0 0 0</pose><geometry><box><size>0.55 0.45 0.45</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_7"><pose>0 0 0.52 0 0 0</pose><geometry><box><size>1.2 1.0 1.036</size></box></geometry></collision>
+    </link>
+  </model>
+</sdf>

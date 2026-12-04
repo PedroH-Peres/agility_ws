@@ -1,0 +1,147 @@
+<?xml version="1.0"?>
+<!--
+  Factory hall for electrical maintenance studies (30 x 20 m).
+
+  The robot spawns at the origin facing +x, in the main aisle.
+    North wall (y = +10): electrical wall, switchgear cabinets, wall
+      outlets at 0.4 m and 1.1 m, industrial sockets, cable tray.
+    East (x 6..15, y -8.5..1): fenced high-voltage training bay, two
+      poles with a three-phase span at 1.9 m (reachable with the lift
+      raised) and a distribution transformer. Gate on the west side.
+    West: industrial area, racks, pallets and a conveyor.
+
+  Models live in agility_gazebo/models (model://...). All static and
+  built from primitives so the simulation keeps running near real time.
+-->
+<sdf version="1.8">
+  <world name="agility_world">
+
+    <physics name="physics" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <gravity>0 0 -9.81</gravity>
+
+    <plugin filename="libignition-gazebo-physics-system.so"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="libignition-gazebo-user-commands-system.so"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="libignition-gazebo-scene-broadcaster-system.so"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+
+    <scene>
+      <ambient>0.55 0.55 0.55 1</ambient>
+      <background>0.75 0.80 0.85 1</background>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <pose>0 0 20 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.85 0.85 0.82 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.2 -0.9</direction>
+    </light>
+
+    <model name="floor">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>40 30</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>40 30</size></plane></geometry>
+          <material>
+            <ambient>0.50 0.50 0.48 1</ambient>
+            <diffuse>0.50 0.50 0.48 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <include>
+      <uri>model://factory_building</uri>
+      <name>building</name>
+    </include>
+
+    <!-- ============ Electrical wall (north, inner face y = 9.85) ============ -->
+    <include><uri>model://electrical_cabinet</uri><name>cabinet_1</name>
+      <pose>-4.0 9.6 0 0 0 -1.5708</pose></include>
+    <include><uri>model://electrical_cabinet</uri><name>cabinet_2</name>
+      <pose>-3.0 9.6 0 0 0 -1.5708</pose></include>
+    <include><uri>model://electrical_cabinet</uri><name>cabinet_3</name>
+      <pose>-2.0 9.6 0 0 0 -1.5708</pose></include>
+
+    <include><uri>model://wall_outlet</uri><name>outlet_low_1</name>
+      <pose>0.0 9.85 0.4 0 0 -1.5708</pose></include>
+    <include><uri>model://wall_outlet</uri><name>outlet_low_2</name>
+      <pose>1.0 9.85 0.4 0 0 -1.5708</pose></include>
+    <include><uri>model://wall_outlet</uri><name>outlet_low_3</name>
+      <pose>2.0 9.85 0.4 0 0 -1.5708</pose></include>
+    <include><uri>model://wall_outlet</uri><name>outlet_mid_1</name>
+      <pose>0.0 9.85 1.1 0 0 -1.5708</pose></include>
+    <include><uri>model://wall_outlet</uri><name>outlet_mid_2</name>
+      <pose>1.0 9.85 1.1 0 0 -1.5708</pose></include>
+    <include><uri>model://wall_outlet</uri><name>outlet_mid_3</name>
+      <pose>2.0 9.85 1.1 0 0 -1.5708</pose></include>
+
+    <include><uri>model://industrial_socket</uri><name>industrial_socket_1</name>
+      <pose>3.5 9.85 1.2 0 0 -1.5708</pose></include>
+    <include><uri>model://industrial_socket</uri><name>industrial_socket_2</name>
+      <pose>4.5 9.85 1.2 0 0 -1.5708</pose></include>
+
+    <!-- ================ High-voltage training bay (east) ================ -->
+    <include><uri>model://hv_pole</uri><name>hv_pole_1</name>
+      <pose>8.0 -2.0 0 0 0 0</pose></include>
+    <include><uri>model://hv_pole</uri><name>hv_pole_2</name>
+      <pose>13.0 -2.0 0 0 0 0</pose></include>
+    <include><uri>model://power_line</uri><name>power_line_1</name>
+      <pose>8.0 -2.0 0 0 0 0</pose></include>
+    <include><uri>model://distribution_transformer</uri><name>transformer_1</name>
+      <pose>11.0 -6.5 0 0 0 0</pose></include>
+
+    <!-- Fence: west side with a 3.5 m gate (y -4.5..-1.0), north and south sides -->
+    <include><uri>model://safety_fence</uri><name>fence_w1</name>
+      <pose>6.0 -7.5 0 0 0 0</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_w2</name>
+      <pose>6.0 -5.5 0 0 0 0</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_w3</name>
+      <pose>6.0 0.0 0 0 0 0</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_n1</name>
+      <pose>7.0 1.0 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_n2</name>
+      <pose>9.0 1.0 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_n3</name>
+      <pose>11.0 1.0 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_n4</name>
+      <pose>13.0 1.0 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_s1</name>
+      <pose>7.0 -8.5 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_s2</name>
+      <pose>9.0 -8.5 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_s3</name>
+      <pose>11.0 -8.5 0 0 0 1.5708</pose></include>
+    <include><uri>model://safety_fence</uri><name>fence_s4</name>
+      <pose>13.0 -8.5 0 0 0 1.5708</pose></include>
+
+    <!-- ===================== Industrial area (west) ===================== -->
+    <include><uri>model://storage_rack</uri><name>rack_1</name>
+      <pose>-12.0 -9.4 0 0 0 1.5708</pose></include>
+    <include><uri>model://storage_rack</uri><name>rack_2</name>
+      <pose>-9.5 -9.4 0 0 0 1.5708</pose></include>
+    <include><uri>model://storage_rack</uri><name>rack_3</name>
+      <pose>-7.0 -9.4 0 0 0 1.5708</pose></include>
+
+    <include><uri>model://pallet_boxes</uri><name>pallet_1</name>
+      <pose>-11.0 -6.0 0 0 0 0</pose></include>
+    <include><uri>model://pallet_boxes</uri><name>pallet_2</name>
+      <pose>-8.0 -6.5 0 0 0 0.3</pose></include>
+    <include><uri>model://pallet_boxes</uri><name>pallet_3</name>
+      <pose>-12.5 2.5 0 0 0 0</pose></include>
+
+    <include><uri>model://conveyor</uri><name>conveyor_1</name>
+      <pose>-7.0 3.5 0 0 0 0</pose></include>
+
+  </world>
+</sdf>

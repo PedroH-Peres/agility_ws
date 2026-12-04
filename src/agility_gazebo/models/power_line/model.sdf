@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- Three-phase conductors, 5.0 m along +x, between two hv_pole (origin at the first pole base). -->
+<sdf version="1.8">
+  <model name="power_line">
+    <static>true</static>
+    <link name="link">
+      <visual name="v_cylinder_1"><pose>2.5 -0.7 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>5.0</length></cylinder></geometry><material><ambient>0.70 0.70 0.68 1</ambient><diffuse>0.70 0.70 0.68 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_cylinder_2"><pose>2.5 -0.7 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>4.8</length></cylinder></geometry></collision>
+      <visual name="v_cylinder_3"><pose>2.5 0 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>5.0</length></cylinder></geometry><material><ambient>0.70 0.70 0.68 1</ambient><diffuse>0.70 0.70 0.68 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_cylinder_4"><pose>2.5 0 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>4.8</length></cylinder></geometry></collision>
+      <visual name="v_cylinder_5"><pose>2.5 0.7 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>5.0</length></cylinder></geometry><material><ambient>0.70 0.70 0.68 1</ambient><diffuse>0.70 0.70 0.68 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_cylinder_6"><pose>2.5 0.7 1.9 0 1.5708 0</pose><geometry><cylinder><radius>0.015</radius><length>4.8</length></cylinder></geometry></collision>
+    </link>
+  </model>
+</sdf>

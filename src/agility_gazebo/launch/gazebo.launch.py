@@ -104,11 +104,16 @@ def launch_setup(context):
         'ros_gz_sim'
     )
 
+    world = LaunchConfiguration('world').perform(context)
+
     world_file = os.path.join(
         package_dir,
         'worlds',
-        'empty.sdf'
+        f'{world}.sdf'
     )
+
+    if not os.path.isfile(world_file):
+        raise RuntimeError(f'World not found: {world_file}')
 
     # Robot description packages
     description_packages = [
@@ -119,7 +124,8 @@ def launch_setup(context):
         'swerve_description'
     ]
 
-    resource_paths = []
+    # Environment models (model://...) of this package
+    resource_paths = [os.path.join(package_dir, 'models')]
 
     for package in description_packages:
         share_dir = get_package_share_directory(package)
@@ -183,6 +189,13 @@ def launch_setup(context):
 def generate_launch_description():
 
     return LaunchDescription([
+
+        DeclareLaunchArgument(
+            'world',
+            default_value='factory',
+            description='World file in agility_gazebo/worlds, without '
+                        '.sdf: factory (electrical maintenance hall) or empty'
+        ),
 
         DeclareLaunchArgument(
             'headless',

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Belt conveyor 4.0 m long (along x), belt at 0.8 m. -->
+<sdf version="1.8">
+  <model name="conveyor">
+    <static>true</static>
+    <link name="link">
+      <visual name="v_box_1"><pose>0 0 0.78 0 0 0</pose><geometry><box><size>4.0 0.6 0.08</size></box></geometry><material><ambient>0.10 0.10 0.10 1</ambient><diffuse>0.10 0.10 0.10 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_2"><pose>0 -0.32 0.82 0 0 0</pose><geometry><box><size>4.0 0.04 0.12</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_3"><pose>0 0.32 0.82 0 0 0</pose><geometry><box><size>4.0 0.04 0.12</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_4"><pose>-1.8 -0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_5"><pose>-1.8 0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_6"><pose>0 -0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_7"><pose>0 0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_8"><pose>1.8 -0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_9"><pose>1.8 0.25 0.37 0 0 0</pose><geometry><box><size>0.06 0.06 0.74</size></box></geometry><material><ambient>0.55 0.57 0.60 1</ambient><diffuse>0.55 0.57 0.60 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_10"><pose>-1 0 0.92 0 0 0</pose><geometry><box><size>0.3 0.25 0.2</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="v_box_11"><pose>1 0 0.92 0 0 0</pose><geometry><box><size>0.3 0.25 0.2</size></box></geometry><material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="c_env_12"><pose>0 0 0.51 0 0 0</pose><geometry><box><size>4.0 0.68 1.016</size></box></geometry></collision>
+    </link>
+  </model>
+</sdf>

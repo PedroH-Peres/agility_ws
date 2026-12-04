@@ -215,6 +215,7 @@ def launch_setup(context):
             str(gazebo_dir / 'launch' / 'gazebo.launch.py')
         ),
         launch_arguments={
+            'world': LaunchConfiguration('world'),
             'headless': LaunchConfiguration('headless'),
             'run': LaunchConfiguration('run')
         }.items()
@@ -343,6 +344,13 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'z',
             default_value='0.2'
+        ),
+
+        DeclareLaunchArgument(
+            'world',
+            default_value='factory',
+            description='World file in agility_gazebo/worlds, without '
+                        '.sdf: factory (electrical maintenance hall) or empty'
         ),
 
         DeclareLaunchArgument(
