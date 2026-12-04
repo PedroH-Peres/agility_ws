@@ -1,0 +1,27 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    head_controller:
+      type: forward_command_controller/ForwardCommandController
+
+    lift_controller:
+      type: forward_command_controller/ForwardCommandController
+
+# Command order: [pitch, yaw]
+head_controller:
+  ros__parameters:
+    joints:
+      - openarmx_head_pitch_joint
+      - openarmx_head_yaw_joint
+    interface_name: position
+
+lift_controller:
+  ros__parameters:
+    joints:
+      - lift_joint
+    interface_name: position

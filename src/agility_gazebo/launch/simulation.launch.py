@@ -1,4 +1,3 @@
-import os
 import sys
 import tempfile
 import subprocess
@@ -14,8 +13,10 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
-    OpaqueFunction
+    OpaqueFunction,
+    RegisterEventHandler
 )
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import (
     PythonLaunchDescriptionSource
@@ -23,10 +24,52 @@ from launch.launch_description_sources import (
 from launch_ros.actions import Node
 
 
+# The simulation starts paused and the controller_manager only runs
+# its update loop (where controllers are activated) while Gazebo is
+# playing. Keep the spawners waiting until Play is pressed instead of
+# failing after the default 5 s switch timeout.
+SPAWNER_ARGS = [
+    '--controller-manager', '/controller_manager',
+    '--controller-manager-timeout', '120',
+    '--switch-timeout', '3600',
+    '--service-call-timeout', '3610'
+]
+
+
+def ensure_no_running_gazebo():
+    """
+    A leftover Gazebo server shares the world name and the
+    /controller_manager node name with the new one, so spawning and
+    ros2 control calls would reach either instance at random.
+    """
+
+    result = subprocess.run(
+        # Anchored: Gazebo processes are titled "ign gazebo ...";
+        # avoids matching shells that merely mention the name
+        ['pgrep', '-f', '^ign gazebo'],
+        capture_output=True, text=True
+    )
+
+    pids = result.stdout.split()
+
+    if pids:
+        raise RuntimeError(
+            'Gazebo is already running (PIDs: '
+            f'{" ".join(pids)}). Stop it first: '
+            f'kill {" ".join(pids)}'
+        )
+
+
 def launch_setup(context):
+
+    ensure_no_running_gazebo()
 
     gazebo_dir = Path(
         get_package_share_directory('agility_gazebo')
+    )
+
+    control_dir = Path(
+        get_package_share_directory('agility_control')
     )
 
     description_dir = Path(
@@ -44,12 +87,15 @@ def launch_setup(context):
     y = LaunchConfiguration('y').perform(context)
     z = LaunchConfiguration('z').perform(context)
 
+    controllers_file = control_dir / 'config' / 'controllers.yaml'
+
     # Temporary simulation files
     output_dir = Path(
         tempfile.mkdtemp(prefix='agility_sim_')
     )
 
     original_urdf = output_dir / 'agility.urdf'
+    prepared_urdf = output_dir / 'agility_prepared.urdf'
     simulation_urdf = output_dir / 'agility_sim.urdf'
     simulation_sdf = output_dir / 'agility_sim.sdf'
 
@@ -60,45 +106,38 @@ def launch_setup(context):
         / 'openarmx_integrated_robot.urdf.xacro'
     )
 
-    robot_description = xacro.process_file(
-        str(xacro_file)
-    ).toxml()
-
     original_urdf.write_text(
-        robot_description,
+        xacro.process_file(str(xacro_file)).toxml(),
         encoding='utf-8'
     )
 
     # Apply simulation corrections
-    prepare_script = (
-        gazebo_dir / 'scripts' / 'prepare_urdf.py'
-    )
-
     subprocess.run([
         sys.executable,
-        str(prepare_script),
-        '--input',
-        str(original_urdf),
-        '--output',
-        str(simulation_urdf)
+        str(gazebo_dir / 'scripts' / 'prepare_urdf.py'),
+        '--input', str(original_urdf),
+        '--output', str(prepared_urdf)
+    ], check=True)
+
+    # Add simulated ros2_control and the Gazebo plugin
+    subprocess.run([
+        sys.executable,
+        str(control_dir / 'scripts' / 'add_sim_control.py'),
+        '--input', str(prepared_urdf),
+        '--output', str(simulation_urdf),
+        '--controllers', str(controllers_file)
     ], check=True)
 
     # Convert URDF to SDF
     with simulation_sdf.open('w') as sdf_file:
 
         subprocess.run([
-            'ign',
-            'sdf',
-            '-p',
-            str(simulation_urdf)
+            'ign', 'sdf', '-p', str(simulation_urdf)
         ], stdout=sdf_file, check=True)
 
     # Validate SDF
     subprocess.run([
-        'ign',
-        'sdf',
-        '-k',
-        str(simulation_sdf)
+        'ign', 'sdf', '-k', str(simulation_sdf)
     ], check=True)
 
     # Ensure that no movable joints were lost
@@ -127,12 +166,37 @@ def launch_setup(context):
     # Start Gazebo
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            str(
-                gazebo_dir
-                / 'launch'
-                / 'gazebo.launch.py'
-            )
-        )
+            str(gazebo_dir / 'launch' / 'gazebo.launch.py')
+        ),
+        launch_arguments={
+            'headless': LaunchConfiguration('headless'),
+            'run': LaunchConfiguration('run')
+        }.items()
+    )
+
+    # Publishes TF and provides robot_description to the
+    # gz_ros2_control plugin (same corrected URDF as the SDF)
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        output='screen',
+        parameters=[{
+            'robot_description': simulation_urdf.read_text(
+                encoding='utf-8'
+            ),
+            'use_sim_time': True
+        }]
+    )
+
+    # Simulation clock: Gazebo -> ROS only
+    clock_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='clock_bridge',
+        output='screen',
+        arguments=[
+            '/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock'
+        ]
     )
 
     # Spawn robot
@@ -151,9 +215,48 @@ def launch_setup(context):
         ]
     )
 
+    # Controllers: the controller_manager is created by the
+    # plugin when the robot is inserted, so wait for the spawn
+    joint_state_broadcaster = Node(
+        package='controller_manager',
+        executable='spawner',
+        output='screen',
+        arguments=[
+            'joint_state_broadcaster',
+            *SPAWNER_ARGS
+        ]
+    )
+
+    motion_controllers = Node(
+        package='controller_manager',
+        executable='spawner',
+        output='screen',
+        arguments=[
+            'head_controller',
+            'lift_controller',
+            *SPAWNER_ARGS
+        ]
+    )
+
     return [
         gazebo,
-        spawn_robot
+        robot_state_publisher,
+        clock_bridge,
+        spawn_robot,
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=spawn_robot,
+                on_exit=[joint_state_broadcaster]
+            )
+        ),
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=joint_state_broadcaster,
+                on_exit=[motion_controllers]
+            )
+        )
     ]
 
 
@@ -179,6 +282,18 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'z',
             default_value='0.2'
+        ),
+
+        DeclareLaunchArgument(
+            'headless',
+            default_value='false',
+            description='Run the Gazebo server without the GUI'
+        ),
+
+        DeclareLaunchArgument(
+            'run',
+            default_value='false',
+            description='Start the simulation running instead of paused'
         ),
 
         OpaqueFunction(function=launch_setup)

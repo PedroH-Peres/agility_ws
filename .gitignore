@@ -28,3 +28,6 @@ venv/
 # CMake
 CMakeFiles/
 CMakeCache.txt
+
+# Claude
+.claude/
