@@ -16,8 +16,10 @@
 <sdf version="1.8">
   <world name="agility_world">
 
+    <!-- 2 ms step: with 1 ms the robot alone uses ~1.1 ms of CPU per step,
+         leaving no room for the environment; controllers run at 100 Hz -->
     <physics name="physics" type="ignored">
-      <max_step_size>0.001</max_step_size>
+      <max_step_size>0.002</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 

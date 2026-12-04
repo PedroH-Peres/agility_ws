@@ -294,7 +294,7 @@ def launch_setup(context):
     # /cmd_vel -> steering_controller and wheel_controller
     swerve_kinematics = Node(
         package='agility_control',
-        executable='swerve_kinematics.py',
+        executable='swerve_kinematics',
         output='screen',
         parameters=[{'use_sim_time': True}]
     )
