@@ -273,6 +273,93 @@ def relax_zero_limits(root):
     print(f'[FIX] Relaxed {relaxed} joint limits at the rest position')
 
 
+def origin_matrix(origin):
+    """URDF <origin> (xyz, fixed-axis rpy) as a 4x4 transform."""
+
+    matrix = np.eye(4)
+
+    if origin is None:
+        return matrix
+
+    rpy = [float(v) for v in origin.get('rpy', '0 0 0').split()]
+    matrix = trimesh.transformations.euler_matrix(*rpy, axes='sxyz')
+    matrix[:3, 3] = [float(v) for v in origin.get('xyz', '0 0 0').split()]
+
+    return matrix
+
+
+def simplify_collisions(root):
+    """
+    Replace each collision mesh by its tightest oriented box or
+    bounding cylinder (smaller volume wins). Mesh-vs-mesh and
+    mesh-vs-ground checks dominated the step time: with the original
+    meshes (346k triangles) the simulation ran at ~0.17x real time,
+    with primitives it reaches real time. Visual meshes are untouched.
+    Must run after fix_negative_collision_scales (uses baked meshes).
+    """
+
+    replaced = 0
+
+    for link in root.findall('link'):
+
+        for collision in link.findall('collision'):
+
+            mesh_element = collision.find('geometry/mesh')
+
+            if mesh_element is None:
+                continue
+
+            path = unquote(urlparse(mesh_element.get('filename')).path)
+            mesh = trimesh.load(path, force='mesh', process=False)
+
+            scale = [
+                float(v) for v in mesh_element.get('scale', '1 1 1').split()
+            ]
+            mesh.apply_transform(np.diag([*scale, 1.0]))
+
+            box = mesh.bounding_box_oriented
+            cylinder = mesh.bounding_cylinder
+            primitive = cylinder if cylinder.volume < box.volume else box
+
+            pose = (
+                origin_matrix(collision.find('origin'))
+                @ primitive.primitive.transform
+            )
+            rpy = trimesh.transformations.euler_from_matrix(
+                pose, axes='sxyz'
+            )
+
+            geometry = collision.find('geometry')
+            geometry.remove(mesh_element)
+
+            if primitive is cylinder:
+                ET.SubElement(geometry, 'cylinder', {
+                    'radius': f'{cylinder.primitive.radius:.5f}',
+                    'length': f'{cylinder.primitive.height:.5f}'
+                })
+                shape = 'cylinder'
+            else:
+                ET.SubElement(geometry, 'box', {
+                    'size': ' '.join(
+                        f'{v:.5f}' for v in box.primitive.extents
+                    )
+                })
+                shape = 'box'
+
+            origin = collision.find('origin')
+
+            if origin is None:
+                origin = ET.SubElement(collision, 'origin')
+
+            origin.set('xyz', ' '.join(f'{v:.6f}' for v in pose[:3, 3]))
+            origin.set('rpy', ' '.join(f'{v:.6f}' for v in rpy))
+
+            replaced += 1
+            print(f'[FIX] Collision {link.get("name")}: mesh -> {shape}')
+
+    print(f'[FIX] Simplified {replaced} collision meshes')
+
+
 def validate_model(root):
 
     links = {
@@ -322,6 +409,13 @@ def main():
 
     parser.add_argument('--input', required=True)
     parser.add_argument('--output', required=True)
+    parser.add_argument(
+        '--collision',
+        choices=['simple', 'mesh'],
+        default='simple',
+        help='simple: fitted boxes/cylinders (real time); '
+             'mesh: original collision meshes (accurate, ~5x slower)'
+    )
 
     args = parser.parse_args()
 
@@ -352,6 +446,10 @@ def main():
         root,
         output.parent
     )
+
+    # Replace collision meshes by fitted primitives (default)
+    if args.collision == 'simple':
+        simplify_collisions(root)
 
     # Validate the resulting model
     validate_model(root)

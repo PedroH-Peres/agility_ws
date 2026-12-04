@@ -130,6 +130,7 @@ def launch_setup(context):
     x = LaunchConfiguration('x').perform(context)
     y = LaunchConfiguration('y').perform(context)
     z = LaunchConfiguration('z').perform(context)
+    collision = LaunchConfiguration('collision').perform(context)
 
     controllers_file = control_dir / 'config' / 'controllers.yaml'
 
@@ -160,7 +161,8 @@ def launch_setup(context):
         sys.executable,
         str(gazebo_dir / 'scripts' / 'prepare_urdf.py'),
         '--input', str(original_urdf),
-        '--output', str(prepared_urdf)
+        '--output', str(prepared_urdf),
+        '--collision', collision
     ], check=True)
 
     # Add simulated ros2_control and the Gazebo plugin
@@ -341,6 +343,15 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'z',
             default_value='0.2'
+        ),
+
+        DeclareLaunchArgument(
+            'collision',
+            default_value='simple',
+            choices=['simple', 'mesh'],
+            description='simple: boxes/cylinders fitted to the collision '
+                        'meshes (real time); mesh: original meshes '
+                        '(accurate contact, ~5x slower)'
         ),
 
         DeclareLaunchArgument(
