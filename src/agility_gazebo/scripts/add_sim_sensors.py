@@ -10,6 +10,7 @@ link name in the messages so they match the TF tree.
 """
 
 import argparse
+import math
 import xml.etree.ElementTree as ET
 
 from pathlib import Path
@@ -20,7 +21,12 @@ import yaml
 # Gazebo systems that make each sensor type produce data. Attached to the
 # robot model, so any world works without listing them.
 SYSTEMS = {
-    'imu': ('ignition-gazebo-imu-system', 'ignition::gazebo::systems::Imu'),
+    'imu': ('ignition-gazebo-imu-system', 'ignition::gazebo::systems::Imu',
+            {}),
+    # Rendering-based sensors (lidar, cameras) share one Sensors system
+    'gpu_lidar': ('ignition-gazebo-sensors-system',
+                  'ignition::gazebo::systems::Sensors',
+                  {'render_engine': 'ogre2'}),
 }
 
 
@@ -55,8 +61,51 @@ def imu_sensor(name, config):
     return sensor
 
 
+def lidar_sensor(name, config):
+
+    sensor = ET.Element('sensor', {'name': name, 'type': 'gpu_lidar'})
+
+    ET.SubElement(sensor, 'always_on').text = 'true'
+    ET.SubElement(sensor, 'update_rate').text = str(config['update_rate'])
+    ET.SubElement(sensor, 'topic').text = config['topic']
+    ET.SubElement(sensor, 'ignition_frame_id').text = config['link']
+    ET.SubElement(sensor, 'visualize').text = 'false'
+
+    lidar = ET.SubElement(sensor, 'lidar')
+    scan = ET.SubElement(lidar, 'scan')
+
+    horizontal = ET.SubElement(scan, 'horizontal')
+    ET.SubElement(horizontal, 'samples').text = str(
+        config['horizontal_samples'])
+    ET.SubElement(horizontal, 'resolution').text = '1'
+    ET.SubElement(horizontal, 'min_angle').text = str(-math.pi)
+    ET.SubElement(horizontal, 'max_angle').text = str(math.pi)
+
+    vertical = ET.SubElement(scan, 'vertical')
+    ET.SubElement(vertical, 'samples').text = str(config['vertical_samples'])
+    ET.SubElement(vertical, 'resolution').text = '1'
+    ET.SubElement(vertical, 'min_angle').text = str(
+        math.radians(config['vertical_min_deg']))
+    ET.SubElement(vertical, 'max_angle').text = str(
+        math.radians(config['vertical_max_deg']))
+
+    range_ = ET.SubElement(lidar, 'range')
+    ET.SubElement(range_, 'min').text = str(config['range_min'])
+    ET.SubElement(range_, 'max').text = str(config['range_max'])
+    ET.SubElement(range_, 'resolution').text = '0.01'
+
+    # Lidar noise takes <type> as an element (IMU noise uses an attribute)
+    lidar_noise = ET.SubElement(lidar, 'noise')
+    ET.SubElement(lidar_noise, 'type').text = 'gaussian'
+    ET.SubElement(lidar_noise, 'mean').text = '0.0'
+    ET.SubElement(lidar_noise, 'stddev').text = str(config['range_stddev'])
+
+    return sensor
+
+
 BUILDERS = {
     'imu': imu_sensor,
+    'gpu_lidar': lidar_sensor,
 }
 
 
@@ -98,10 +147,15 @@ def main():
         print(f'[SENSOR] {name}: {kind} on {sensor["link"]} -> '
               f'{sensor["topic"]} at {sensor["update_rate"]} Hz')
 
-    for kind in sorted(types):
-        filename, plugin = SYSTEMS[kind]
+    systems = {SYSTEMS[kind][:2]: SYSTEMS[kind][2] for kind in sorted(types)}
+
+    for (filename, plugin), options in systems.items():
         gazebo = ET.SubElement(root, 'gazebo')
-        ET.SubElement(gazebo, 'plugin', {'filename': filename, 'name': plugin})
+        element = ET.SubElement(
+            gazebo, 'plugin', {'filename': filename, 'name': plugin}
+        )
+        for key, value in options.items():
+            ET.SubElement(element, key).text = value
 
     ET.indent(tree, space='  ')
     tree.write(args.output, encoding='utf-8', xml_declaration=True)

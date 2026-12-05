@@ -18,6 +18,7 @@ from launch.actions import (
     OpaqueFunction,
     RegisterEventHandler
 )
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import (
@@ -301,6 +302,17 @@ def launch_setup(context):
         ]
     )
 
+    # Optional RViz2: robot model and lidar point cloud on simulation time
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        output='log',
+        arguments=['-d', str(gazebo_dir / 'rviz' / 'simulation.rviz')],
+        parameters=[{'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('rviz'))
+    )
+
     # /cmd_vel -> steering_controller and wheel_controller
     swerve_kinematics = Node(
         package='agility_control',
@@ -315,6 +327,7 @@ def launch_setup(context):
         ros_gz_bridge,
         spawn_robot,
         swerve_kinematics,
+        rviz,
 
         RegisterEventHandler(
             OnProcessExit(
@@ -361,6 +374,13 @@ def generate_launch_description():
             default_value='factory',
             description='World file in agility_gazebo/worlds, without '
                         '.sdf: factory (electrical maintenance hall) or empty'
+        ),
+
+        DeclareLaunchArgument(
+            'rviz',
+            default_value='false',
+            description='Open RViz2 with the robot model and the lidar '
+                        'point cloud'
         ),
 
         DeclareLaunchArgument(

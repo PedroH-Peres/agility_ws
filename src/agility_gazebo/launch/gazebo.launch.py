@@ -147,7 +147,9 @@ def launch_setup(context):
     flags = ['-v 4']
 
     if is_true(context, 'headless'):
-        flags.append('-s')
+        # Rendering sensors (lidar, cameras) need a GPU context without a
+        # window: use EGL headless rendering
+        flags += ['-s', '--headless-rendering']
 
     if is_true(context, 'run'):
         flags.append('-r')

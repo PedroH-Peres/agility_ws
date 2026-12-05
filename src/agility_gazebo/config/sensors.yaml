@@ -14,3 +14,19 @@ imu:
   # Gaussian white noise, typical of a MEMS IMU
   angular_velocity_stddev: 0.0005     # rad/s
   linear_acceleration_stddev: 0.01    # m/s^2
+
+lidar:
+  enabled: true
+  type: gpu_lidar
+  # Livox MID360. The real sensor scans a non-repetitive pattern; this is a
+  # regular grid over the same field of view (360 x -7..+52 deg).
+  link: livox_frame
+  topic: /mid360/scan       # Gazebo topic; the point cloud is on <topic>/points
+  update_rate: 10.0         # Hz
+  horizontal_samples: 900   # 0.4 deg
+  vertical_samples: 32      # ~1.9 deg
+  vertical_min_deg: -7.0
+  vertical_max_deg: 52.0
+  range_min: 0.1            # m
+  range_max: 40.0           # m (MID360: 40 m at 10% reflectivity)
+  range_stddev: 0.02        # m (MID360 range precision)

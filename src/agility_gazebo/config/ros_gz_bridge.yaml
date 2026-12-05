@@ -14,3 +14,10 @@
   ros_type_name: sensor_msgs/msg/Imu
   gz_type_name: ignition.msgs.IMU
   direction: GZ_TO_ROS
+
+# Livox MID360 point cloud (frame livox_frame)
+- ros_topic_name: /mid360/points
+  gz_topic_name: /mid360/scan/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: ignition.msgs.PointCloudPacked
+  direction: GZ_TO_ROS

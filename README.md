@@ -18,7 +18,7 @@ ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based
 
 The project provides a simulation platform for the future development and validation of robotic maintenance tasks, with focus on electrical maintenance (power outlets, switchgear and high-voltage lines).
 
-The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation and an IMU. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
+The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, an IMU and a lidar. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
 
 > The model comes from the public OpenFleX description. Masses, limits and sensors were not checked against the commercial Agility A2 Flex Ultra; confirm them before quantitative studies.
 
@@ -75,12 +75,14 @@ source install/setup.bash
 
 ## Quick Start
 
+In every terminal, start with `cd agility_ws && source install/setup.bash`.
+
 ```bash
-# Terminal 1: simulation (opens paused)
-ros2 launch agility_gazebo simulation.launch.py
+# Terminal 1: simulation, with RViz2 showing the robot and the lidar point cloud
+ros2 launch agility_gazebo simulation.launch.py rviz:=true
 ```
 
-Press **Play** in Gazebo. The controllers are activated once the simulation is running.
+Wait for the robot to appear and press **Play** in Gazebo. The simulation opens paused; the controllers are activated and the sensors publish once it is running.
 
 ```bash
 # Terminal 2: keyboard teleoperation
@@ -101,13 +103,13 @@ Stop the simulation with **Ctrl+C** in its terminal (or close the Gazebo window)
 
 ## Robot Visualization
 
-Launch the robot model in RViz2:
+Inspect the robot model in RViz2, without simulation:
 
 ```bash
 ros2 launch agility_description display.launch.py
 ```
 
-The Joint State Publisher GUI allows independent visualization of the robot joints.
+The Joint State Publisher GUI moves each joint independently. To see the simulated robot and its sensors instead, use `rviz:=true` in the simulation launch (configuration in `agility_gazebo/rviz/simulation.rviz`, fixed frame `base_link`).
 
 ## Gazebo Simulation
 
@@ -123,7 +125,8 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `collision` | `simple` | `simple`: boxes/cylinders fitted to the collision meshes (near real time); `mesh`: original meshes (accurate contact, several times slower) |
 | `robot_name` | `agility_01` | Model name in Gazebo |
 | `x`, `y`, `z` | `0.0`, `0.0`, `0.2` | Spawn position |
-| `headless` | `false` | Run the Gazebo server without the GUI |
+| `rviz` | `false` | Open RViz2 with the robot model and the lidar point cloud |
+| `headless` | `false` | Run the Gazebo server without the GUI (sensors still render) |
 | `run` | `false` | Start the simulation running instead of paused |
 
 ### Simulation pipeline
@@ -194,8 +197,11 @@ The environment models are in `agility_gazebo/models` and can be reused in other
 | Sensor | Frame | Topic | Rate |
 |---|---|---|---|
 | IMU (Livox MID360 internal IMU) | `imu_link` | `/imu/data` (`sensor_msgs/Imu`) | 200 Hz |
+| Lidar (Livox MID360) | `livox_frame` | `/mid360/points` (`sensor_msgs/PointCloud2`) | 10 Hz |
 
 Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to ROS through `agility_gazebo/config/ros_gz_bridge.yaml`. The IMU is mounted with the lidar (roll -30°, yaw -90° from `base_link`), so at rest gravity shows on two of its axes. Use TF to express the data in `base_link`. The orientation is reported in a world-fixed ENU frame.
+
+The lidar covers the MID360 field of view (360° horizontal, -7° to +52° vertical, 0.1 to 40 m, 2 cm noise) with a regular grid of 900 x 32 rays (28 800 points per cloud, fields `x y z intensity ring`). The real sensor uses a non-repetitive pattern. It is mounted tilted like the IMU, and part of the cloud hits the robot's own body, as on the real robot. The lidar is a GPU (rendering) sensor: it sees the visual geometry, and with `headless:=true` Gazebo renders without a window (EGL). Edit `config/sensors.yaml` to change the resolution, or set `enabled: false` to save CPU/GPU. The point cloud is shown by `rviz:=true`; in RViz2 use the fixed frame `base_link` and run it on simulation time (`use_sim_time`).
 
 ### Local communication
 
@@ -210,10 +216,11 @@ Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to RO
 ## Known limitations
 
 - **IMU linear acceleration**: orientation, angular velocity and gravity are correct, but accelerations caused by the robot's motion are mostly missing. DART applies contact (wheel traction) and velocity-servo effects as impulses, which the reported body acceleration does not include.
-- **Physics step**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
+- **Physics step (2 ms)**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
 - **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
 - **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
-- **Not simulated yet**: lidar and cameras. Their frames exist in the URDF, but they produce no data.
+- **Lidar pattern**: regular scan lines instead of the MID360 non-repetitive pattern. No Livox custom message: use the standard `PointCloud2`.
+- **Not simulated yet**: cameras (RealSense D435, head camera). Their frames exist in the URDF, but they produce no data.
 
 ## Project Structure
 
@@ -225,6 +232,7 @@ agility_ws/
 │   │   ├── config/               # sensors, ROS-Gazebo bridge, local DDS configuration
 │   │   ├── launch/               # simulation.launch.py, gazebo.launch.py
 │   │   ├── models/               # factory and electrical maintenance models
+│   │   ├── rviz/                 # simulation.rviz
 │   │   ├── scripts/              # prepare_urdf.py, add_sim_sensors.py
 │   │   └── worlds/               # factory.sdf, empty.sdf
 │   ├── agility_control/          # ros2_control configuration, swerve kinematics, teleop
@@ -258,7 +266,7 @@ agility_ws/
 - [x] Factory / electrical maintenance environment
 - [ ] Sensor simulation
   - [x] IMU
-  - [ ] Lidar (Livox MID360)
+  - [x] Lidar (Livox MID360)
   - [ ] Cameras (RealSense D435, head camera)
 - [ ] Manipulation-grade hand and finger collisions
 - [ ] Multi-robot simulation

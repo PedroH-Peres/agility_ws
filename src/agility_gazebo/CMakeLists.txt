@@ -10,6 +10,7 @@ install(
         launch
         config
         scripts
+        rviz
     DESTINATION share/${PROJECT_NAME}
 )
 
