@@ -29,3 +29,8 @@ venv/
 CMakeFiles/
 CMakeCache.txt
 
+
+# Dev container build (see .devcontainer/devcontainer.json)
+build_container/
+install_container/
+log_container/

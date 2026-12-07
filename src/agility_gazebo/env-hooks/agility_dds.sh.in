@@ -1,6 +1,13 @@
 # Keep ROS 2 (CycloneDDS) traffic on this machine (loopback), so the
 # simulation does not depend on the network. Applied when sourcing
-# install/setup.bash; a CYCLONEDDS_URI set by the user is kept.
+# install/setup.bash; values already set by the user are kept.
+
+# The loopback configuration is CycloneDDS-specific (Humble's default
+# middleware is Fast DDS)
+if [ -z "$RMW_IMPLEMENTATION" ]; then
+  export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+fi
+
 if [ -z "$CYCLONEDDS_URI" ]; then
   export CYCLONEDDS_URI="file://@CMAKE_INSTALL_PREFIX@/share/@PROJECT_NAME@/config/cyclonedds_localhost.xml"
 fi

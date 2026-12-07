@@ -55,14 +55,19 @@ git lfs install
 git submodule foreach --recursive 'git lfs pull'
 ```
 
-Install dependencies (includes `ros2_control`, `gz_ros2_control`, `ros_gz` and `python3-trimesh`):
+Install dependencies (`ros2_control`, `gz_ros2_control`, `ros_gz`, ...). `trimesh` is not packaged for Ubuntu 22.04; install it with pip, in the version used in development:
 
 ```bash
 source /opt/ros/humble/setup.bash
 
+pip3 install --user "trimesh==4.12.2"
 rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 ```
+
+rosdep reports a few keys it cannot resolve (`openarmx_battery_monitor`, `openarmx_joint_slider_panel`, `openarmx_ik_control_panel`, `swerve_base_panel`). They are vendor RViz panels that are not public and are not needed for the simulation.
+
+Alternatively, use the Docker image or the VS Code dev container, see [Docker](#docker).
 
 Build the workspace:
 
@@ -72,6 +77,28 @@ source install/setup.bash
 ```
 
 > After every build, run `source install/setup.bash` again in each terminal you use (or open new terminals).
+
+## Docker
+
+A container with Ubuntu 22.04, ROS 2 Humble, Gazebo Fortress and all dependencies, for machines with a different setup. Clone the repository with its submodules and Git LFS files first (see [Installation](#installation)), then build from the repository root:
+
+```bash
+docker build -f docker/Dockerfile -t agility_sim .
+```
+
+Run it with GUI access (X11; Intel/AMD GPU through `/dev/dri`, NVIDIA if the NVIDIA container toolkit is installed):
+
+```bash
+docker/run.sh                                                         # shell in the container
+docker/run.sh ros2 launch agility_gazebo simulation.launch.py rviz:=true
+docker/run.sh ros2 run agility_gazebo validate_sim.py
+```
+
+The workspace inside the image is already built and sourced.
+
+GPU: without the [NVIDIA container toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), Gazebo renders on the Intel/AMD GPU. On hybrid laptops (Intel + NVIDIA), the container entrypoint hides the NVIDIA device inside the container, because the container has no NVIDIA libraries and rendering would fail on it. With the toolkit installed, `run.sh` passes the NVIDIA GPU (`--gpus all`) and uses it. Rendering sensors are slower on an integrated GPU: the validation ran at about 0.4x real time in the container on the Intel GPU, against about 0.75x on the host with NVIDIA. The container shares the host network, so ROS 2 commands on the host see its topics when both use the same `ROS_DOMAIN_ID` (`run.sh` passes the host's value).
+
+**VS Code dev container**: with the Dev Containers extension, open the repository and choose *Reopen in Container*. The repository is mounted (edits are made on the host files) and built into `build_container/` and `install_container/`, so the host's `build/` and `install/` stay untouched. The container uses the `dev` stage of the same Dockerfile.
 
 ## Quick Start
 
@@ -100,6 +127,25 @@ ros2 run agility_control agility_teleop.py
 | `h` | Help |
 
 Stop the simulation with **Ctrl+C** in its terminal (or close the Gazebo window). Do not use Ctrl+Z: it only suspends the processes, which keep running in the background.
+
+## Validation
+
+Check the whole simulation (about 2 minutes, no window):
+
+```bash
+ros2 run agility_gazebo validate_sim.py                  # factory world
+ros2 run agility_gazebo validate_sim.py --world empty
+ros2 run agility_gazebo validate_sim.py --no-launch      # an already running simulation
+```
+
+It starts its own headless simulation in an isolated ROS domain and Gazebo partition (an open simulation is not affected), then checks:
+
+- all controllers active;
+- every enabled sensor: rate, frame, size, intrinsics, IMU gravity and orientation, lidar ground height, camera depth;
+- lift, head, both arms (holding at rest and following a trajectory) and grippers (open/close cycles);
+- the base: forward and sideways speed (ground truth from Gazebo), rotation (IMU gyro), no tipping when reversing.
+
+It prints a report and exits with a non-zero code if a check fails. Expected controllers and sensors are read from `controllers.yaml` and `sensors.yaml`, so new entries are checked automatically. Run it before pushing changes.
 
 ## Robot Visualization
 
@@ -140,7 +186,7 @@ The vendor Xacro files are not modified. The launch file generates a simulation 
    - moves joint limits that coincide with the rest position slightly away from it (fingers and arm joint 4), see [Known limitations](#known-limitations);
    - removes the real hardware interfaces;
    - resolves mesh paths and bakes negative (mirrored) collision mesh scales;
-   - replaces collision meshes by fitted primitives (`collision:=simple`).
+   - replaces collision meshes by fitted primitives, and the wheels by the tire cylinder of the swerve description (`collision:=simple`).
 3. `agility_control/scripts/add_sim_control.py` adds the simulated `ros2_control` interface and the `gz_ros2_control` plugin, from `agility_control/config/controllers.yaml`.
 4. `agility_gazebo/scripts/add_sim_sensors.py` adds the sensors of `agility_gazebo/config/sensors.yaml`.
 5. URDF to SDF conversion and validation, then the robot is spawned.
@@ -219,7 +265,7 @@ The cameras and the lidar are rendering sensors, the most expensive part of the 
 
 ### Local communication
 
-`source install/setup.bash` sets `CYCLONEDDS_URI` to `agility_gazebo/config/cyclonedds_localhost.xml`, which keeps ROS 2 traffic on this machine. Without it, DDS uses the network interface (e.g. Wi-Fi), and an IP change or a shared network breaks or pollutes the communication. `ROS_LOCALHOST_ONLY` is not used because Humble resets it to 0 every time `setup.bash` is sourced. A `CYCLONEDDS_URI` that you set yourself takes precedence.
+`source install/setup.bash` selects CycloneDDS (`RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`) and sets `CYCLONEDDS_URI` to `agility_gazebo/config/cyclonedds_localhost.xml`, which keeps ROS 2 traffic on this machine. Without it, DDS uses the network interface (e.g. Wi-Fi), and an IP change or a shared network breaks or pollutes the communication. `ROS_LOCALHOST_ONLY` is not used because Humble resets it to 0 every time `setup.bash` is sourced. A `RMW_IMPLEMENTATION` or `CYCLONEDDS_URI` that you set yourself takes precedence.
 
 ### Troubleshooting
 
@@ -232,6 +278,7 @@ The cameras and the lidar are rendering sensors, the most expensive part of the 
 - **IMU linear acceleration**: orientation, angular velocity and gravity are correct, but accelerations caused by the robot's motion are mostly missing. DART applies contact (wheel traction) and velocity-servo effects as impulses, which the reported body acceleration does not include.
 - **Physics step (2 ms)**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
 - **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
+- **Base rotation**: in-place rotation runs about 8% below the command (scrub of the 60 mm tires); translation matches the command.
 - **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
 - **Lidar pattern**: regular scan lines instead of the MID360 non-repetitive pattern. No Livox custom message: use the standard `PointCloud2`.
 - **Cameras**: one field of view for color and depth (the D435 depth FOV is 87° on the real sensor), no lens distortion or depth noise model. The Gazebo point cloud is not used because Gazebo labels it with the optical frame while computing it in the link frame. `camera_points:=true` rebuilds it correctly from depth.
@@ -247,7 +294,7 @@ agility_ws/
 │   │   ├── launch/               # simulation.launch.py, gazebo.launch.py
 │   │   ├── models/               # factory and electrical maintenance models
 │   │   ├── rviz/                 # simulation.rviz
-│   │   ├── scripts/              # prepare_urdf.py, add_sim_sensors.py
+│   │   ├── scripts/              # prepare_urdf.py, add_sim_sensors.py, validate_sim.py
 │   │   └── worlds/               # factory.sdf, empty.sdf
 │   ├── agility_control/          # ros2_control configuration, swerve kinematics, teleop
 │   │   ├── config/               # controllers.yaml
@@ -259,6 +306,8 @@ agility_ws/
 │       ├── openarmx_description/
 │       ├── openarmx_head_description/
 │       └── openarmx_integrated_description/
+├── docker/                       # Dockerfile, entrypoint.sh, run.sh
+├── .devcontainer/                # VS Code dev container
 ├── docs/
 ├── .gitignore
 ├── .gitmodules

@@ -1,0 +1,38 @@
+{
+    // VS Code dev container: ROS 2 Humble + Gazebo Fortress with the
+    // dependencies of this workspace. The repository is mounted; the build
+    // goes to build_container/ and install_container/ so the host's build/
+    // and install/ are not touched.
+    "name": "Agility simulation (ROS 2 Humble, Gazebo Fortress)",
+    "build": {
+        "dockerfile": "../docker/Dockerfile",
+        "context": "..",
+        "target": "dev"
+    },
+    "workspaceMount": "source=${localWorkspaceFolder},target=/home/ros/agility_ws,type=bind",
+    "workspaceFolder": "/home/ros/agility_ws",
+    "remoteUser": "ros",
+    "runArgs": [
+        "--network=host",
+        "--ipc=host",
+        "--device=/dev/dri",
+        "--volume=/tmp/.X11-unix:/tmp/.X11-unix:rw"
+    ],
+    "containerEnv": {
+        "DISPLAY": "${localEnv:DISPLAY}",
+        "QT_X11_NO_MITSHM": "1"
+    },
+    "initializeCommand": "xhost +local:docker || true",
+    "postCreateCommand": "bash -c 'source /opt/ros/humble/setup.bash && colcon build --symlink-install --build-base build_container --install-base install_container'",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-vscode.cpptools",
+                "ms-iot.vscode-ros",
+                "redhat.vscode-xml",
+                "redhat.vscode-yaml"
+            ]
+        }
+    }
+}

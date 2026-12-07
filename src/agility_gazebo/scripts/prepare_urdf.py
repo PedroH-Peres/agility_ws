@@ -288,6 +288,13 @@ def origin_matrix(origin):
     return matrix
 
 
+# Tire of the swerve wheels, from swerve_description (swerve.urdf.xacro:
+# wheel_radius, wheel_width). The wheel mesh also contains the hub, so a
+# cylinder fitted to it is 128 mm wide and 19 mm off the steering axis, which
+# makes the base turn 10-20 % faster or slower than commanded.
+WHEEL_TIRE = {'radius': 0.075, 'length': 0.06}
+
+
 def simplify_collisions(root):
     """
     Replace each collision mesh by its tightest oriented box or
@@ -307,6 +314,25 @@ def simplify_collisions(root):
             mesh_element = collision.find('geometry/mesh')
 
             if mesh_element is None:
+                continue
+
+            if link.get('name').endswith('_wheel_link'):
+                # Tire centered on the steering axis, along the wheel axle (y)
+                geometry = collision.find('geometry')
+                geometry.remove(mesh_element)
+                ET.SubElement(geometry, 'cylinder', {
+                    'radius': str(WHEEL_TIRE['radius']),
+                    'length': str(WHEEL_TIRE['length'])
+                })
+                origin = collision.find('origin')
+                if origin is None:
+                    origin = ET.SubElement(collision, 'origin')
+                origin.set('xyz', '0 0 0')
+                origin.set('rpy', f'{math.pi / 2} 0 0')
+                replaced += 1
+                print(f'[FIX] Collision {link.get("name")}: mesh -> tire '
+                      f'cylinder r={WHEEL_TIRE["radius"]} '
+                      f'w={WHEEL_TIRE["length"]}')
                 continue
 
             path = unquote(urlparse(mesh_element.get('filename')).path)

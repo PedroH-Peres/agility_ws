@@ -1,0 +1,15 @@
+# Only src/ and docker/ are needed in the image build context
+.git
+.vscode
+.devcontainer
+build
+install
+log
+build_container
+install_container
+log_container
+docs
+**/__pycache__
+*.bag
+*.db3
+*.mcap
