@@ -21,3 +21,42 @@
   ros_type_name: sensor_msgs/msg/PointCloud2
   gz_type_name: ignition.msgs.PointCloudPacked
   direction: GZ_TO_ROS
+
+# RGB-D cameras: color, depth and camera info. The Gazebo point cloud
+# (<topic>/points) is not bridged: Gazebo builds it in the link frame
+# (x forward) but labels it with the optical frame, and two 300k-point clouds
+# at 15 Hz cost about a third of the simulation speed. Use the launch
+# argument camera_points:=true to build correct clouds from depth instead.
+# Intel RealSense D435 (frame d435_color_optical_frame)
+- ros_topic_name: /d435/color/image_raw
+  gz_topic_name: /d435/image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: ignition.msgs.Image
+  direction: GZ_TO_ROS
+- ros_topic_name: /d435/color/camera_info
+  gz_topic_name: /d435/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: ignition.msgs.CameraInfo
+  direction: GZ_TO_ROS
+- ros_topic_name: /d435/depth/image_raw
+  gz_topic_name: /d435/depth_image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: ignition.msgs.Image
+  direction: GZ_TO_ROS
+
+# Orbbec Femto Bolt on the head (frame head_camera_optical_frame)
+- ros_topic_name: /head_camera/color/image_raw
+  gz_topic_name: /head_camera/image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: ignition.msgs.Image
+  direction: GZ_TO_ROS
+- ros_topic_name: /head_camera/color/camera_info
+  gz_topic_name: /head_camera/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: ignition.msgs.CameraInfo
+  direction: GZ_TO_ROS
+- ros_topic_name: /head_camera/depth/image_raw
+  gz_topic_name: /head_camera/depth_image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: ignition.msgs.Image
+  direction: GZ_TO_ROS

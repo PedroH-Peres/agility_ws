@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import xacro
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -24,7 +25,8 @@ from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import (
     PythonLaunchDescriptionSource
 )
-from launch_ros.actions import Node
+from launch_ros.actions import ComposableNodeContainer, Node
+from launch_ros.descriptions import ComposableNode
 
 
 # The simulation starts paused and the controller_manager only runs
@@ -313,6 +315,41 @@ def launch_setup(context):
         condition=IfCondition(LaunchConfiguration('rviz'))
     )
 
+    # Optional camera point clouds, built from depth + camera_info in the
+    # optical frame (the Gazebo cloud uses the wrong frame, see
+    # config/ros_gz_bridge.yaml)
+    sensors = yaml.safe_load(sensors_file.read_text()) or {}
+    cameras = [
+        name for name, sensor in sensors.items()
+        if name != 'frames' and sensor.get('enabled', True)
+        and sensor.get('type') == 'rgbd_camera'
+    ]
+
+    camera_points = ComposableNodeContainer(
+        name='camera_points',
+        namespace='',
+        package='rclcpp_components',
+        executable='component_container',
+        output='screen',
+        parameters=[{'use_sim_time': True}],
+        composable_node_descriptions=[
+            ComposableNode(
+                package='depth_image_proc',
+                plugin='depth_image_proc::PointCloudXyzNode',
+                name=f'{camera}_points',
+                parameters=[{'use_sim_time': True}],
+                remappings=[
+                    # Color and depth share intrinsics and frame
+                    ('image_rect', f'/{camera}/depth/image_raw'),
+                    ('camera_info', f'/{camera}/color/camera_info'),
+                    ('points', f'/{camera}/points'),
+                ]
+            )
+            for camera in cameras
+        ],
+        condition=IfCondition(LaunchConfiguration('camera_points'))
+    )
+
     # /cmd_vel -> steering_controller and wheel_controller
     swerve_kinematics = Node(
         package='agility_control',
@@ -328,6 +365,7 @@ def launch_setup(context):
         spawn_robot,
         swerve_kinematics,
         rviz,
+        camera_points,
 
         RegisterEventHandler(
             OnProcessExit(
@@ -381,6 +419,13 @@ def generate_launch_description():
             default_value='false',
             description='Open RViz2 with the robot model and the lidar '
                         'point cloud'
+        ),
+
+        DeclareLaunchArgument(
+            'camera_points',
+            default_value='false',
+            description='Publish /<camera>/points for the RGB-D cameras, '
+                        'built from their depth images (costs CPU)'
         ),
 
         DeclareLaunchArgument(

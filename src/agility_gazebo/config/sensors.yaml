@@ -30,3 +30,55 @@ lidar:
   range_min: 0.1            # m
   range_max: 40.0           # m (MID360: 40 m at 10% reflectivity)
   range_stddev: 0.02        # m (MID360 range precision)
+
+# RGB-D cameras: color image, depth image, camera info and point cloud.
+# Rendering sensors: the most expensive ones. Lower width/height/update_rate
+# or set enabled: false if the simulation gets slow. The sensor sits on a
+# link with x forward (Gazebo convention); the messages use the optical frame
+# (z forward, x right) given in optical_frame.
+
+d435:
+  enabled: true
+  type: rgbd_camera
+  # Intel RealSense D435 at the front of the base. One field of view is
+  # simulated for color and depth (the color one, 69 deg; the real depth FOV
+  # is 87 deg). Real color resolution is up to 1920x1080.
+  link: d435_color_frame
+  optical_frame: d435_color_optical_frame
+  topic: /d435              # Gazebo topic prefix (image, depth_image, points, camera_info)
+  update_rate: 15.0         # Hz
+  width: 640
+  height: 480
+  horizontal_fov_deg: 69.0
+  near: 0.2                 # m, color and depth
+  far: 10.0                 # m
+
+head_camera:
+  enabled: true
+  type: rgbd_camera
+  # Orbbec Femto Bolt (ToF RGB-D) on the head, follows pitch and yaw. The
+  # URDF only has its mesh: its frames are added below (frames:). Real color
+  # resolution is up to 3840x2160 (80 x 51 deg).
+  link: head_camera_link
+  optical_frame: head_camera_optical_frame
+  topic: /head_camera
+  update_rate: 15.0
+  width: 640
+  height: 360
+  horizontal_fov_deg: 80.0
+  near: 0.25
+  far: 5.5                  # m (Femto Bolt depth range)
+
+# Extra frames for sensors that have no frame in the vendor URDF. Poses are
+# relative to the parent link; added to the simulation model (and TF) only.
+frames:
+  # Femto Bolt front face, measured from femto_bolt_camera.STL in
+  # head_yaw_link (+y is the robot's forward direction there)
+  - name: head_camera_link
+    parent: head_yaw_link
+    xyz: [0.0, 0.081, 0.055]
+    rpy: [0.0, 0.0, 1.5707963]
+  - name: head_camera_optical_frame
+    parent: head_camera_link
+    xyz: [0.0, 0.0, 0.0]
+    rpy: [-1.5707963, 0.0, -1.5707963]

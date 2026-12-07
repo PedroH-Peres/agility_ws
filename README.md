@@ -18,7 +18,7 @@ ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based
 
 The project provides a simulation platform for the future development and validation of robotic maintenance tasks, with focus on electrical maintenance (power outlets, switchgear and high-voltage lines).
 
-The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, an IMU and a lidar. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
+The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, an IMU, a lidar and two RGB-D cameras. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
 
 > The model comes from the public OpenFleX description. Masses, limits and sensors were not checked against the commercial Agility A2 Flex Ultra; confirm them before quantitative studies.
 
@@ -78,7 +78,7 @@ source install/setup.bash
 In every terminal, start with `cd agility_ws && source install/setup.bash`.
 
 ```bash
-# Terminal 1: simulation, with RViz2 showing the robot and the lidar point cloud
+# Terminal 1: simulation, with RViz2 showing the robot, the lidar and the cameras
 ros2 launch agility_gazebo simulation.launch.py rviz:=true
 ```
 
@@ -125,7 +125,8 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `collision` | `simple` | `simple`: boxes/cylinders fitted to the collision meshes (near real time); `mesh`: original meshes (accurate contact, several times slower) |
 | `robot_name` | `agility_01` | Model name in Gazebo |
 | `x`, `y`, `z` | `0.0`, `0.0`, `0.2` | Spawn position |
-| `rviz` | `false` | Open RViz2 with the robot model and the lidar point cloud |
+| `rviz` | `false` | Open RViz2 with the robot model, the lidar point cloud and the camera images |
+| `camera_points` | `false` | Publish `/d435/points` and `/head_camera/points`, built from the depth images (costs CPU) |
 | `headless` | `false` | Run the Gazebo server without the GUI (sensors still render) |
 | `run` | `false` | Start the simulation running instead of paused |
 
@@ -198,10 +199,23 @@ The environment models are in `agility_gazebo/models` and can be reused in other
 |---|---|---|---|
 | IMU (Livox MID360 internal IMU) | `imu_link` | `/imu/data` (`sensor_msgs/Imu`) | 200 Hz |
 | Lidar (Livox MID360) | `livox_frame` | `/mid360/points` (`sensor_msgs/PointCloud2`) | 10 Hz |
+| RGB-D camera (Intel RealSense D435, front of the base) | `d435_color_optical_frame` | `/d435/color/image_raw`, `/d435/color/camera_info`, `/d435/depth/image_raw` | 15 Hz |
+| RGB-D camera (Orbbec Femto Bolt, head) | `head_camera_optical_frame` | `/head_camera/color/image_raw`, `/head_camera/color/camera_info`, `/head_camera/depth/image_raw` | 15 Hz |
 
 Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to ROS through `agility_gazebo/config/ros_gz_bridge.yaml`. The IMU is mounted with the lidar (roll -30°, yaw -90° from `base_link`), so at rest gravity shows on two of its axes. Use TF to express the data in `base_link`. The orientation is reported in a world-fixed ENU frame.
 
 The lidar covers the MID360 field of view (360° horizontal, -7° to +52° vertical, 0.1 to 40 m, 2 cm noise) with a regular grid of 900 x 32 rays (28 800 points per cloud, fields `x y z intensity ring`). The real sensor uses a non-repetitive pattern. It is mounted tilted like the IMU, and part of the cloud hits the robot's own body, as on the real robot. The lidar is a GPU (rendering) sensor: it sees the visual geometry, and with `headless:=true` Gazebo renders without a window (EGL). Edit `config/sensors.yaml` to change the resolution, or set `enabled: false` to save CPU/GPU. The point cloud is shown by `rviz:=true`; in RViz2 use the fixed frame `base_link` and run it on simulation time (`use_sim_time`).
+
+The cameras publish color images (`rgb8`), depth images (`32FC1`, meters) and camera info, all in their optical frames.
+
+| Camera | Simulated resolution | Horizontal FOV | Depth range |
+|---|---|---|---|
+| D435 | 640 x 480 | 69° | 0.2 to 10 m |
+| Femto Bolt | 640 x 360 | 80° | 0.25 to 5.5 m |
+
+The real sensors go up to 1920 x 1080 (D435) and 3840 x 2160 (Femto Bolt). The head camera follows the head pitch and yaw. The vendor URDF only has a mesh for it, so its frames (`head_camera_link`, `head_camera_optical_frame`) are added to the simulation model from the `frames:` section of `sensors.yaml`. Camera point clouds are off by default: `camera_points:=true` builds them with `depth_image_proc` (topics `/<camera>/points`, best-effort QoS).
+
+The cameras and the lidar are rendering sensors, the most expensive part of the simulation. With all sensors enabled the simulation ran at about 0.7x real time on the development laptop (headless). Lower `width`, `height` or `update_rate`, or set `enabled: false` in `sensors.yaml`, to trade sensor detail for speed.
 
 ### Local communication
 
@@ -220,7 +234,7 @@ The lidar covers the MID360 field of view (360° horizontal, -7° to +52° verti
 - **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
 - **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
 - **Lidar pattern**: regular scan lines instead of the MID360 non-repetitive pattern. No Livox custom message: use the standard `PointCloud2`.
-- **Not simulated yet**: cameras (RealSense D435, head camera). Their frames exist in the URDF, but they produce no data.
+- **Cameras**: one field of view for color and depth (the D435 depth FOV is 87° on the real sensor), no lens distortion or depth noise model. The Gazebo point cloud is not used because Gazebo labels it with the optical frame while computing it in the link frame. `camera_points:=true` rebuilds it correctly from depth.
 
 ## Project Structure
 
@@ -264,10 +278,10 @@ agility_ws/
 - [x] Mobile base control (swerve kinematics from `/cmd_vel`)
 - [x] Keyboard teleoperation
 - [x] Factory / electrical maintenance environment
-- [ ] Sensor simulation
+- [x] Sensor simulation
   - [x] IMU
   - [x] Lidar (Livox MID360)
-  - [ ] Cameras (RealSense D435, head camera)
+  - [x] RGB-D cameras (RealSense D435, Orbbec Femto Bolt)
 - [ ] Manipulation-grade hand and finger collisions
 - [ ] Multi-robot simulation
 - [ ] Research work environment

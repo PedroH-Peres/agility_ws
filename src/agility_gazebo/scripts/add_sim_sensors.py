@@ -27,6 +27,9 @@ SYSTEMS = {
     'gpu_lidar': ('ignition-gazebo-sensors-system',
                   'ignition::gazebo::systems::Sensors',
                   {'render_engine': 'ogre2'}),
+    'rgbd_camera': ('ignition-gazebo-sensors-system',
+                    'ignition::gazebo::systems::Sensors',
+                    {'render_engine': 'ogre2'}),
 }
 
 
@@ -103,9 +106,74 @@ def lidar_sensor(name, config):
     return sensor
 
 
+def rgbd_camera_sensor(name, config):
+
+    sensor = ET.Element('sensor', {'name': name, 'type': 'rgbd_camera'})
+
+    ET.SubElement(sensor, 'always_on').text = 'true'
+    ET.SubElement(sensor, 'update_rate').text = str(config['update_rate'])
+    ET.SubElement(sensor, 'topic').text = config['topic']
+    # Images, depth, camera info and points in the optical frame (ROS)
+    ET.SubElement(sensor, 'ignition_frame_id').text = config['optical_frame']
+    ET.SubElement(sensor, 'visualize').text = 'false'
+
+    camera = ET.SubElement(sensor, 'camera')
+    ET.SubElement(camera, 'horizontal_fov').text = str(
+        math.radians(config['horizontal_fov_deg']))
+
+    image = ET.SubElement(camera, 'image')
+    ET.SubElement(image, 'width').text = str(config['width'])
+    ET.SubElement(image, 'height').text = str(config['height'])
+    ET.SubElement(image, 'format').text = 'R8G8B8'
+
+    clip = ET.SubElement(camera, 'clip')
+    ET.SubElement(clip, 'near').text = str(config['near'])
+    ET.SubElement(clip, 'far').text = str(config['far'])
+
+    depth_clip = ET.SubElement(
+        ET.SubElement(camera, 'depth_camera'), 'clip'
+    )
+    ET.SubElement(depth_clip, 'near').text = str(config['near'])
+    ET.SubElement(depth_clip, 'far').text = str(config['far'])
+
+    return sensor
+
+
+def add_frames(root, frames):
+    """Fixed frames for sensors that have none in the vendor URDF."""
+
+    links = {link.get('name') for link in root.findall('link')}
+
+    for frame in frames:
+
+        if frame['parent'] not in links:
+            raise ValueError(
+                f'Frame {frame["name"]}: parent {frame["parent"]} not in URDF'
+            )
+
+        if frame['name'] in links:
+            raise ValueError(f'Frame {frame["name"]} already in URDF')
+
+        ET.SubElement(root, 'link', {'name': frame['name']})
+
+        joint = ET.SubElement(root, 'joint', {
+            'name': f'{frame["name"]}_joint', 'type': 'fixed'
+        })
+        ET.SubElement(joint, 'parent', {'link': frame['parent']})
+        ET.SubElement(joint, 'child', {'link': frame['name']})
+        ET.SubElement(joint, 'origin', {
+            'xyz': ' '.join(str(v) for v in frame['xyz']),
+            'rpy': ' '.join(str(v) for v in frame['rpy'])
+        })
+
+        links.add(frame['name'])
+        print(f'[FRAME] {frame["name"]} on {frame["parent"]}')
+
+
 BUILDERS = {
     'imu': imu_sensor,
     'gpu_lidar': lidar_sensor,
+    'rgbd_camera': rgbd_camera_sensor,
 }
 
 
@@ -121,9 +189,12 @@ def main():
 
     tree = ET.parse(args.input)
     root = tree.getroot()
-    links = {link.get('name') for link in root.findall('link')}
 
     config = yaml.safe_load(Path(args.sensors).read_text()) or {}
+
+    add_frames(root, config.pop('frames', []))
+
+    links = {link.get('name') for link in root.findall('link')}
     types = set()
 
     for name, sensor in config.items():
