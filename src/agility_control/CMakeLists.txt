@@ -13,11 +13,15 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 # Swerve kinematics in C++: runs on simulation time without the /clock
 # overhead of rclpy (see src/swerve_kinematics.cpp)
 add_executable(swerve_kinematics src/swerve_kinematics.cpp)
-ament_target_dependencies(swerve_kinematics rclcpp geometry_msgs std_msgs)
+ament_target_dependencies(swerve_kinematics
+    rclcpp geometry_msgs std_msgs sensor_msgs nav_msgs tf2_ros)
 
 install(
     TARGETS swerve_kinematics

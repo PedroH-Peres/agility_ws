@@ -82,3 +82,14 @@ frames:
     parent: head_camera_link
     xyz: [0.0, 0.0, 0.0]
     rpy: [-1.5707963, 0.0, -1.5707963]
+
+# Ground-truth odometry of the base from Gazebo (exact pose and twist, no
+# noise). Reference to measure the drift of /odom or of a localization
+# algorithm; it does not publish TF.
+ground_truth:
+  enabled: true
+  type: ground_truth_odometry
+  link: base_link           # robot base frame (child_frame_id)
+  frame: world              # frame_id of the pose (Gazebo world)
+  topic: /ground_truth/odom # Gazebo and ROS topic (nav_msgs/Odometry)
+  update_rate: 50.0         # Hz

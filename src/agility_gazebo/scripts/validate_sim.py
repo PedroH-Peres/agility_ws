@@ -182,6 +182,7 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
 
     from controller_manager_msgs.srv import ListControllers
     from geometry_msgs.msg import Twist
+    from nav_msgs.msg import Odometry
     from rclpy.node import Node
     from sensor_msgs.msg import CameraInfo, Image, Imu, JointState, PointCloud2
     from sensor_msgs_py import point_cloud2
@@ -217,8 +218,14 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
         if name != 'frames' and cfg.get('enabled', True)
     }
 
+    # Wheel odometry from swerve_kinematics (always on)
+    node.create_subscription(Odometry, '/odom', keep('odom', 400), 50)
+
     for name, cfg in sensors.items():
-        if cfg['type'] == 'imu':
+        if cfg['type'] == 'ground_truth_odometry':
+            node.create_subscription(
+                Odometry, cfg['topic'], keep(name, 200), 50)
+        elif cfg['type'] == 'imu':
             node.create_subscription(Imu, cfg['topic'], keep(name, 2000), 50)
         elif cfg['type'] == 'gpu_lidar':
             # The bridge maps <topic>/points to /mid360/points style names:
@@ -534,6 +541,61 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
         peak = max(abs(p) for p in pitches) if pitches else float('nan')
         report.add('base no tipping on reversal', peak < 2.0,
                    f'max |pitch| {peak:.2f} deg (forward -> reverse 0.3 m/s)')
+
+    # ---------------------------------------------------------- odometry
+    print('\nOdometry', flush=True)
+
+    odom = buffers['odom']
+    hz = rate(odom[-200:])
+    report.add('odometry topic', hz > 50 and odom[-1].header.frame_id == 'odom'
+               and odom[-1].child_frame_id == 'base_link',
+               f'/odom {hz:.0f} Hz, {odom[-1].header.frame_id} -> '
+               f'{odom[-1].child_frame_id}')
+    try:
+        transform('odom', 'base_link')
+        report.add('odometry TF', True, 'odom -> base_link')
+    except Exception as error:  # tf2 lookup exceptions
+        report.add('odometry TF', False, str(error))
+
+    truth_name = next((n for n, c in sensors.items()
+                       if c['type'] == 'ground_truth_odometry'), None)
+
+    def planar(msg):
+        q = msg.pose.pose.orientation
+        return (msg.pose.pose.position.x, msg.pose.pose.position.y,
+                math.atan2(2 * (q.w * q.z + q.x * q.y),
+                           1 - 2 * (q.y * q.y + q.z * q.z)))
+
+    def odom_delta(vx, wz, seconds):
+        """Displacement seen by /odom and by the ground truth."""
+        o0, g0 = planar(odom[-1]), planar(buffers[truth_name][-1])
+        spin_sim(seconds, drive(vx=vx, wz=wz))
+        spin_sim(1.5, drive())
+        o1, g1 = planar(odom[-1]), planar(buffers[truth_name][-1])
+
+        def delta(a, b):
+            return (math.hypot(b[0] - a[0], b[1] - a[1]),
+                    math.degrees(math.atan2(math.sin(b[2] - a[2]),
+                                            math.cos(b[2] - a[2]))))
+        return delta(o0, o1), delta(g0, g1)
+
+    if truth_name:
+        truth = buffers[truth_name][-1]
+        report.add('ground truth topic',
+                   truth.header.frame_id == sensors[truth_name]['frame']
+                   and truth.child_frame_id == sensors[truth_name]['link'],
+                   f'{sensors[truth_name]["topic"]}, '
+                   f'{truth.header.frame_id} -> {truth.child_frame_id}')
+
+        (odom_dist, _), (true_dist, _) = odom_delta(0.3, 0.0, 1 / 0.3 + 0.2)
+        report.add('odometry 1 m forward', abs(odom_dist - true_dist) < 0.02,
+                   f'odom {odom_dist:.3f} m, ground truth {true_dist:.3f} m')
+
+        (_, odom_turn), (_, true_turn) = odom_delta(
+            0.0, 0.5, math.radians(90) / 0.5 + 0.25)
+        report.add('odometry 90 deg turn', None,
+                   f'odom {odom_turn:.1f} deg, ground truth {true_turn:.1f} '
+                   f'deg (wheel scrub: odom over-counts turns)')
 
     # ------------------------------------------------------- performance
     print('\nPerformance', flush=True)

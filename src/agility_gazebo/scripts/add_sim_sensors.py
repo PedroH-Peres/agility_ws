@@ -170,6 +170,32 @@ def add_frames(root, frames):
         print(f'[FRAME] {frame["name"]} on {frame["parent"]}')
 
 
+def ground_truth_odometry(root, name, config):
+    """Gazebo OdometryPublisher system on the robot model (not a sensor:
+    no link block). Its TF goes to an unbridged Gazebo topic, so it does not
+    compete with the wheel odometry TF."""
+
+    gazebo = ET.SubElement(root, 'gazebo')
+    plugin = ET.SubElement(gazebo, 'plugin', {
+        'filename': 'ignition-gazebo-odometry-publisher-system',
+        'name': 'ignition::gazebo::systems::OdometryPublisher'
+    })
+
+    for key, value in (('odom_frame', config['frame']),
+                       ('robot_base_frame', config['link']),
+                       ('odom_topic', config['topic']),
+                       ('odom_publish_frequency', config['update_rate']),
+                       ('tf_topic', f'{config["topic"]}/tf'),
+                       ('dimensions', 3)):
+        ET.SubElement(plugin, key).text = str(value)
+
+
+# Model-level systems configured like sensors (no <gazebo reference> block)
+MODEL_SYSTEMS = {
+    'ground_truth_odometry': ground_truth_odometry,
+}
+
+
 BUILDERS = {
     'imu': imu_sensor,
     'gpu_lidar': lidar_sensor,
@@ -204,6 +230,12 @@ def main():
             continue
 
         kind = sensor['type']
+
+        if kind in MODEL_SYSTEMS:
+            MODEL_SYSTEMS[kind](root, name, sensor)
+            print(f'[SENSOR] {name}: {kind} -> {sensor["topic"]} at '
+                  f'{sensor["update_rate"]} Hz')
+            continue
 
         if kind not in BUILDERS:
             raise ValueError(f'{name}: unsupported sensor type {kind}')

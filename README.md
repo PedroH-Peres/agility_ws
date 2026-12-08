@@ -18,7 +18,7 @@ ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based
 
 The project provides a simulation platform for the future development and validation of robotic maintenance tasks, with focus on electrical maintenance (power outlets, switchgear and high-voltage lines).
 
-The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, an IMU, a lidar and two RGB-D cameras. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
+The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, wheel odometry, an IMU, a lidar and two RGB-D cameras. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
 
 > The model comes from the public OpenFleX description. Masses, limits and sensors were not checked against the commercial Agility A2 Flex Ultra; confirm them before quantitative studies.
 
@@ -143,7 +143,8 @@ It starts its own headless simulation in an isolated ROS domain and Gazebo parti
 - all controllers active;
 - every enabled sensor: rate, frame, size, intrinsics, IMU gravity and orientation, lidar ground height, camera depth;
 - lift, head, both arms (holding at rest and following a trajectory) and grippers (open/close cycles);
-- the base: forward and sideways speed (ground truth from Gazebo), rotation (IMU gyro), no tipping when reversing.
+- the base: forward and sideways speed (ground truth from Gazebo), rotation (IMU gyro), no tipping when reversing;
+- the wheel odometry: topic, TF, 1 m forward against the ground truth (the 90° turn error is reported for information).
 
 It prints a report and exits with a non-zero code if a check fails. Expected controllers and sensors are read from `controllers.yaml` and `sensors.yaml`, so new entries are checked automatically. Run it before pushing changes.
 
@@ -155,7 +156,7 @@ Inspect the robot model in RViz2, without simulation:
 ros2 launch agility_description display.launch.py
 ```
 
-The Joint State Publisher GUI moves each joint independently. To see the simulated robot and its sensors instead, use `rviz:=true` in the simulation launch (configuration in `agility_gazebo/rviz/simulation.rviz`, fixed frame `base_link`).
+The Joint State Publisher GUI moves each joint independently. To see the simulated robot and its sensors instead, use `rviz:=true` in the simulation launch (configuration in `agility_gazebo/rviz/simulation.rviz`, fixed frame `odom`, so the robot moves in the view).
 
 ## Gazebo Simulation
 
@@ -225,7 +226,18 @@ ros2 topic pub --once /left_arm_controller/joint_trajectory trajectory_msgs/msg/
     points: [{positions: [-0.5, -0.5, 0.3, 0.8, 0.3, 0.2, 0.3], time_from_start: {sec: 3}}]}"
 ```
 
-`swerve_kinematics` (C++) converts `/cmd_vel` into steering angles and wheel speeds and limits the acceleration to 1.0 m/s² and 2.0 rad/s². The center of mass is about 0.53 m above the ground, and braking harder than about 3 m/s² tips the robot forward.
+`swerve_kinematics` (C++) converts `/cmd_vel` into steering angles and wheel speeds and limits the acceleration to 1.0 m/s² and 2.0 rad/s². The center of mass is about 0.53 m above the ground, and braking harder than about 3 m/s² tips the robot forward. Each wheel speed is scaled by the cosine of its steering error, so a wheel only pushes once it points in the commanded direction. The same node publishes the wheel odometry (next section).
+
+### Odometry
+
+| Topic | Frames | Source |
+|---|---|---|
+| `/odom` (`nav_msgs/Odometry`), TF `odom -> base_link` | `odom` -> `base_link` | Wheel odometry from `swerve_kinematics`, 100 Hz |
+| `/ground_truth/odom` (`nav_msgs/Odometry`), no TF | `world` -> `base_link` | Exact pose from Gazebo, 50 Hz |
+
+The wheel odometry integrates the base twist fitted to the four wheel velocities (steering angles and wheel speeds from `/joint_states`), as on the real robot. It starts at the spawn pose. Like real wheel odometry it drifts: in-place turns are over-counted by about 6 to 8% (tire scrub), and it cannot see base motion that the wheels do not measure, such as the small yaw caused by steering all wheels at once. The ground truth is a reference to measure that drift or to evaluate localization algorithms. Do not use it as an input of a method meant for the real robot. It is configured in `sensors.yaml` (`ground_truth`).
+
+TF tree: `odom -> base_link -> ...` (robot links, from `robot_state_publisher`). There is no `map` frame; a localization or SLAM node would publish `map -> odom`.
 
 ### Worlds
 
@@ -250,7 +262,7 @@ The environment models are in `agility_gazebo/models` and can be reused in other
 
 Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to ROS through `agility_gazebo/config/ros_gz_bridge.yaml`. The IMU is mounted with the lidar (roll -30°, yaw -90° from `base_link`), so at rest gravity shows on two of its axes. Use TF to express the data in `base_link`. The orientation is reported in a world-fixed ENU frame.
 
-The lidar covers the MID360 field of view (360° horizontal, -7° to +52° vertical, 0.1 to 40 m, 2 cm noise) with a regular grid of 900 x 32 rays (28 800 points per cloud, fields `x y z intensity ring`). The real sensor uses a non-repetitive pattern. It is mounted tilted like the IMU, and part of the cloud hits the robot's own body, as on the real robot. The lidar is a GPU (rendering) sensor: it sees the visual geometry, and with `headless:=true` Gazebo renders without a window (EGL). Edit `config/sensors.yaml` to change the resolution, or set `enabled: false` to save CPU/GPU. The point cloud is shown by `rviz:=true`; in RViz2 use the fixed frame `base_link` and run it on simulation time (`use_sim_time`).
+The lidar covers the MID360 field of view (360° horizontal, -7° to +52° vertical, 0.1 to 40 m, 2 cm noise) with a regular grid of 900 x 32 rays (28 800 points per cloud, fields `x y z intensity ring`). The real sensor uses a non-repetitive pattern. It is mounted tilted like the IMU, and part of the cloud hits the robot's own body, as on the real robot. The lidar is a GPU (rendering) sensor: it sees the visual geometry, and with `headless:=true` Gazebo renders without a window (EGL). Edit `config/sensors.yaml` to change the resolution, or set `enabled: false` to save CPU/GPU. The point cloud is shown by `rviz:=true`; in your own RViz2 use the fixed frame `odom` (or `base_link`) and run it on simulation time (`use_sim_time`).
 
 The cameras publish color images (`rgb8`), depth images (`32FC1`, meters) and camera info, all in their optical frames.
 
@@ -278,7 +290,7 @@ The cameras and the lidar are rendering sensors, the most expensive part of the 
 - **IMU linear acceleration**: orientation, angular velocity and gravity are correct, but accelerations caused by the robot's motion are mostly missing. DART applies contact (wheel traction) and velocity-servo effects as impulses, which the reported body acceleration does not include.
 - **Physics step (2 ms)**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
 - **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
-- **Base rotation**: in-place rotation runs about 8% below the command (scrub of the 60 mm tires); translation matches the command.
+- **Base rotation**: in-place rotation runs about 8% below the command (scrub of the 60 mm tires); translation matches the command. Steering all wheels at once yaws the base slightly (up to about 3° for a 90° steering change), which the wheel odometry does not see; fusing the IMU (e.g. `robot_localization`) would correct it.
 - **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
 - **Lidar pattern**: regular scan lines instead of the MID360 non-repetitive pattern. No Livox custom message: use the standard `PointCloud2`.
 - **Cameras**: one field of view for color and depth (the D435 depth FOV is 87° on the real sensor), no lens distortion or depth noise model. The Gazebo point cloud is not used because Gazebo labels it with the optical frame while computing it in the link frame. `camera_points:=true` rebuilds it correctly from depth.
