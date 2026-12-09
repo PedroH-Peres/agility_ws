@@ -18,7 +18,7 @@ ROS 2 simulation workspace for the Agility A2 Flex Ultra robotic platform, based
 
 The project provides a simulation platform for the future development and validation of robotic maintenance tasks, with focus on electrical maintenance (power outlets, switchgear and high-voltage lines).
 
-The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, wheel odometry, an IMU, a lidar and two RGB-D cameras. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
+The robot is simulated in Gazebo Fortress with `ros2_control`: swerve mobile base, lift, two 7-DoF arms with grippers and a pan/tilt head, keyboard teleoperation, wheel odometry fused with the IMU, an IMU, a lidar and two RGB-D cameras. A factory hall with an electrical wall and a high-voltage training bay is provided as the default environment.
 
 > The model comes from the public OpenFleX description. Masses, limits and sensors were not checked against the commercial Agility A2 Flex Ultra; confirm them before quantitative studies.
 
@@ -144,7 +144,7 @@ It starts its own headless simulation in an isolated ROS domain and Gazebo parti
 - every enabled sensor: rate, frame, size, intrinsics, IMU gravity and orientation, lidar ground height, camera depth;
 - lift, head, both arms (holding at rest and following a trajectory) and grippers (open/close cycles);
 - the base: forward and sideways speed (ground truth from Gazebo), rotation (IMU gyro), no tipping when reversing;
-- the wheel odometry: topic, TF, 1 m forward against the ground truth (the 90° turn error is reported for information).
+- the odometry: wheel odometry and EKF topics and TF, 1 m forward and a 90° turn against the ground truth (the wheel odometry turn error is reported for information).
 
 It prints a report and exits with a non-zero code if a check fails. Expected controllers and sensors are read from `controllers.yaml` and `sensors.yaml`, so new entries are checked automatically. Run it before pushing changes.
 
@@ -173,6 +173,8 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `robot_name` | `agility_01` | Model name in Gazebo |
 | `x`, `y`, `z` | `0.0`, `0.0`, `0.2` | Spawn position |
 | `rviz` | `false` | Open RViz2 with the robot model, the lidar point cloud and the camera images |
+| `ekf` | `true` | Fuse wheel odometry and IMU gyro (`robot_localization`): `/odometry/filtered` and the TF `odom -> base_link`; `false`: TF from the wheel odometry |
+| `ground_truth_tf` | `false` | Publish `world -> odom` so the Gazebo ground truth shows in RViz next to the odometry (visualization only, see [Odometry](#odometry)) |
 | `camera_points` | `false` | Publish `/d435/points` and `/head_camera/points`, built from the depth images (costs CPU) |
 | `headless` | `false` | Run the Gazebo server without the GUI (sensors still render) |
 | `run` | `false` | Start the simulation running instead of paused |
@@ -232,12 +234,23 @@ ros2 topic pub --once /left_arm_controller/joint_trajectory trajectory_msgs/msg/
 
 | Topic | Frames | Source |
 |---|---|---|
-| `/odom` (`nav_msgs/Odometry`), TF `odom -> base_link` | `odom` -> `base_link` | Wheel odometry from `swerve_kinematics`, 100 Hz |
+| `/odometry/filtered` (`nav_msgs/Odometry`), TF `odom -> base_link` | `odom` -> `base_link` | EKF (`robot_localization`): wheel odometry + IMU gyro, 50 Hz |
+| `/odom` (`nav_msgs/Odometry`) | `odom` -> `base_link` | Wheel odometry from `swerve_kinematics`, 100 Hz (publishes the TF with `ekf:=false`) |
 | `/ground_truth/odom` (`nav_msgs/Odometry`), no TF | `world` -> `base_link` | Exact pose from Gazebo, 50 Hz |
 
-The wheel odometry integrates the base twist fitted to the four wheel velocities (steering angles and wheel speeds from `/joint_states`), as on the real robot. It starts at the spawn pose. Like real wheel odometry it drifts: in-place turns are over-counted by about 6 to 8% (tire scrub), and it cannot see base motion that the wheels do not measure, such as the small yaw caused by steering all wheels at once. The ground truth is a reference to measure that drift or to evaluate localization algorithms. Do not use it as an input of a method meant for the real robot. It is configured in `sensors.yaml` (`ground_truth`).
+The wheel odometry integrates the base twist fitted to the four wheel velocities (steering angles and wheel speeds from `/joint_states`), as on the real robot. It starts at the spawn pose. Like real wheel odometry it drifts: in-place turns are over-counted by about 6 to 8% (tire scrub), and it cannot see base motion that the wheels do not measure, such as the small yaw caused by steering all wheels at once. The EKF (`agility_control/config/ekf.yaml`) fuses the wheel velocities (vx, vy) with the IMU yaw rate, which replaces the wheel yaw rate and corrects both effects. It does not fuse the IMU absolute orientation: in simulation it is perfect, which would make localization unrealistically good compared with the real robot.
+
+| Maneuver | Wheel odometry | EKF | Ground truth |
+|---|---|---|---|
+| 1 m sideways (yaw caused by steering) | 0.0° | -2.6° | -2.5° |
+| 90° turn in place | 96.2° | 90.7° | 90.7° |
+| Error after 2 m forward, 1 m sideways, two 90° turns | 27.5 cm, 15.8° | 1.4 cm, 0.1° | — |
+
+The ground truth is a reference to measure that drift or to evaluate localization algorithms. Do not use it as an input of a method meant for the real robot. It is configured in `sensors.yaml` (`ground_truth`).
 
 TF tree: `odom -> base_link -> ...` (robot links, from `robot_state_publisher`). There is no `map` frame; a localization or SLAM node would publish `map -> odom`.
+
+**Compare in RViz**: `rviz:=true ground_truth_tf:=true` shows the trails of the EKF (green), the wheel odometry (orange) and the ground truth (white). `ground_truth_tf` publishes a static `world -> odom`, computed once after the robot settles, so the trails start together. It is for visualization only. Do not combine it with a SLAM or localization node that publishes `map -> odom`, because `odom` would then have two parents.
 
 ### Worlds
 
@@ -290,7 +303,7 @@ The cameras and the lidar are rendering sensors, the most expensive part of the 
 - **IMU linear acceleration**: orientation, angular velocity and gravity are correct, but accelerations caused by the robot's motion are mostly missing. DART applies contact (wheel traction) and velocity-servo effects as impulses, which the reported body acceleration does not include.
 - **Physics step (2 ms)**: the physics step is 2 ms and the controllers run at 100 Hz. With a 1 ms step the robot alone needs about 1.1 ms of CPU time per step.
 - **Joint limits at rest**: DART can freeze a joint that settles a hair past a limit, because the limit constraint overrides the velocity servo. Limits equal to the rest position (fingers, arm joint 4) are moved by 1 mm / 0.01 rad in the simulation model only.
-- **Base rotation**: in-place rotation runs about 8% below the command (scrub of the 60 mm tires); translation matches the command. Steering all wheels at once yaws the base slightly (up to about 3° for a 90° steering change), which the wheel odometry does not see; fusing the IMU (e.g. `robot_localization`) would correct it.
+- **Base rotation**: in-place rotation runs about 8% below the command (scrub of the 60 mm tires); translation matches the command. Steering all wheels at once yaws the base slightly (up to about 3° for a 90° steering change), which the wheel odometry does not see. The EKF (default) corrects both with the IMU gyro.
 - **Collisions**: with `collision:=simple`, the hand and finger boxes are loose (several times the mesh volume). Refine them before grasping tasks. Self-collision is disabled.
 - **Lidar pattern**: regular scan lines instead of the MID360 non-repetitive pattern. No Livox custom message: use the standard `PointCloud2`.
 - **Cameras**: one field of view for color and depth (the D435 depth FOV is 87° on the real sensor), no lens distortion or depth noise model. The Gazebo point cloud is not used because Gazebo labels it with the optical frame while computing it in the link frame. `camera_points:=true` rebuilds it correctly from depth.

@@ -29,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-humble-ros2-control \
         ros-humble-ros2-controllers \
         ros-humble-depth-image-proc \
+        ros-humble-robot-localization \
         ros-humble-rclcpp-components \
         ros-humble-xacro \
         ros-humble-robot-state-publisher \

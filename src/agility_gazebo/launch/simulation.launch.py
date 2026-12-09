@@ -351,11 +351,34 @@ def launch_setup(context):
     )
 
     # /cmd_vel -> steering_controller and wheel_controller
+    use_ekf = LaunchConfiguration('ekf').perform(context).lower() in (
+        'true', '1', 'yes')
+
+    # Also wheel odometry (/odom). The TF odom -> base_link comes from the
+    # EKF when it runs, otherwise from the wheel odometry
     swerve_kinematics = Node(
         package='agility_control',
         executable='swerve_kinematics',
         output='screen',
-        parameters=[{'use_sim_time': True}]
+        parameters=[{'use_sim_time': True, 'publish_tf': not use_ekf}]
+    )
+
+    # Wheel odometry + IMU gyro -> /odometry/filtered (config/ekf.yaml)
+    ekf = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        output='screen',
+        parameters=[str(control_dir / 'config' / 'ekf.yaml')],
+        condition=IfCondition(LaunchConfiguration('ekf'))
+    )
+
+    # Visualization only: world -> odom, to show /ground_truth/odom in RViz
+    ground_truth_tf = Node(
+        package='agility_gazebo',
+        executable='ground_truth_tf.py',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('ground_truth_tf'))
     )
 
     return [
@@ -364,6 +387,8 @@ def launch_setup(context):
         ros_gz_bridge,
         spawn_robot,
         swerve_kinematics,
+        ekf,
+        ground_truth_tf,
         rviz,
         camera_points,
 
@@ -419,6 +444,22 @@ def generate_launch_description():
             default_value='false',
             description='Open RViz2 with the robot model and the lidar '
                         'point cloud'
+        ),
+
+        DeclareLaunchArgument(
+            'ekf',
+            default_value='true',
+            description='Fuse wheel odometry and IMU gyro with '
+                        'robot_localization (/odometry/filtered and the TF '
+                        'odom -> base_link); false: TF from wheel odometry'
+        ),
+
+        DeclareLaunchArgument(
+            'ground_truth_tf',
+            default_value='false',
+            description='Publish world -> odom so /ground_truth/odom shows '
+                        'in RViz next to the odometry (visualization only; '
+                        'not with SLAM/localization publishing map -> odom)'
         ),
 
         DeclareLaunchArgument(

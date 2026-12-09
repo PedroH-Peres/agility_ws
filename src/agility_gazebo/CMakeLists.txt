@@ -18,6 +18,7 @@ install(
 install(
     PROGRAMS
         scripts/validate_sim.py
+        scripts/ground_truth_tf.py
     DESTINATION lib/${PROJECT_NAME}
 )
 

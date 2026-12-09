@@ -1,0 +1,40 @@
+# robot_localization EKF: wheel odometry + IMU gyro -> /odometry/filtered
+# and the TF odom -> base_link (launch argument ekf:=true, the default).
+#
+# Fused (state order: x y z roll pitch yaw vx vy vz vroll vpitch vyaw ax ay az):
+#   /odom      vx, vy    wheel odometry translates accurately
+#   /imu/data  vyaw      gyro; replaces the wheel yaw rate, which over-counts
+#                        turns (tire scrub) and misses the yaw caused by
+#                        steering all wheels at once
+# The IMU absolute orientation is not fused: in simulation it is perfect,
+# which would make localization unrealistically good compared with the
+# real robot. The IMU is tilted (MID360 mount); robot_localization rotates
+# its data into base_link through TF.
+
+ekf_filter_node:
+  ros__parameters:
+    use_sim_time: true
+    frequency: 50.0
+    sensor_timeout: 0.1
+    two_d_mode: true
+
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_link
+    world_frame: odom
+
+    odom0: /odom
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, false,
+                   false, false, false]
+
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_remove_gravitational_acceleration: true

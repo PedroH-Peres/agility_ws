@@ -218,8 +218,17 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
         if name != 'frames' and cfg.get('enabled', True)
     }
 
-    # Wheel odometry from swerve_kinematics (always on)
+    # Wheel odometry from swerve_kinematics (always on) and the EKF
+    # (launch argument ekf, default true)
     node.create_subscription(Odometry, '/odom', keep('odom', 400), 50)
+    buffers['ekf'] = []
+
+    def keep_ekf(msg):
+        buffers['ekf'].append(msg)
+        del buffers['ekf'][:-400]
+
+    node.create_subscription(
+        Odometry, '/odometry/filtered', keep_ekf, 50)
 
     for name, cfg in sensors.items():
         if cfg['type'] == 'ground_truth_odometry':
@@ -321,7 +330,8 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
         rclpy.try_shutdown()
         return
 
-    wait_until(lambda: joints and all(buffers.get(k) for k in buffers), 30)
+    wait_until(lambda: joints and all(
+        buffers.get(k) for k in buffers if k != 'ekf'), 30)
     spin_sim(2.0)   # let the robot settle after spawning
 
     # ----------------------------------------------------------- sensors
@@ -566,18 +576,24 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
                 math.atan2(2 * (q.w * q.z + q.x * q.y),
                            1 - 2 * (q.y * q.y + q.z * q.z)))
 
+    ekf = buffers['ekf']
+
     def odom_delta(vx, wz, seconds):
-        """Displacement seen by /odom and by the ground truth."""
-        o0, g0 = planar(odom[-1]), planar(buffers[truth_name][-1])
+        """Displacement seen by /odom, the EKF (if running) and the
+        ground truth."""
+        sources = {'odom': odom, 'truth': buffers[truth_name]}
+        if ekf:
+            sources['ekf'] = ekf
+        start = {k: planar(v[-1]) for k, v in sources.items()}
         spin_sim(seconds, drive(vx=vx, wz=wz))
         spin_sim(1.5, drive())
-        o1, g1 = planar(odom[-1]), planar(buffers[truth_name][-1])
+        end = {k: planar(v[-1]) for k, v in sources.items()}
 
         def delta(a, b):
             return (math.hypot(b[0] - a[0], b[1] - a[1]),
                     math.degrees(math.atan2(math.sin(b[2] - a[2]),
                                             math.cos(b[2] - a[2]))))
-        return delta(o0, o1), delta(g0, g1)
+        return {k: delta(start[k], end[k]) for k in sources}
 
     if truth_name:
         truth = buffers[truth_name][-1]
@@ -587,15 +603,36 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
                    f'{sensors[truth_name]["topic"]}, '
                    f'{truth.header.frame_id} -> {truth.child_frame_id}')
 
-        (odom_dist, _), (true_dist, _) = odom_delta(0.3, 0.0, 1 / 0.3 + 0.2)
-        report.add('odometry 1 m forward', abs(odom_dist - true_dist) < 0.02,
-                   f'odom {odom_dist:.3f} m, ground truth {true_dist:.3f} m')
+        forward = odom_delta(0.3, 0.0, 1 / 0.3 + 0.2)
+        true_dist = forward['truth'][0]
+        report.add('odometry 1 m forward',
+                   abs(forward['odom'][0] - true_dist) < 0.02,
+                   f'odom {forward["odom"][0]:.3f} m, ground truth '
+                   f'{true_dist:.3f} m')
 
-        (_, odom_turn), (_, true_turn) = odom_delta(
-            0.0, 0.5, math.radians(90) / 0.5 + 0.25)
+        turn = odom_delta(0.0, 0.5, math.radians(90) / 0.5 + 0.25)
+        true_turn = turn['truth'][1]
         report.add('odometry 90 deg turn', None,
-                   f'odom {odom_turn:.1f} deg, ground truth {true_turn:.1f} '
-                   f'deg (wheel scrub: odom over-counts turns)')
+                   f'odom {turn["odom"][1]:.1f} deg, ground truth '
+                   f'{true_turn:.1f} deg (wheel scrub: odom over-counts '
+                   f'turns)')
+
+        if 'ekf' in forward:
+            report.add('EKF topic', ekf[-1].header.frame_id == 'odom'
+                       and ekf[-1].child_frame_id == 'base_link',
+                       f'/odometry/filtered {rate(ekf[-100:]):.0f} Hz, '
+                       f'{ekf[-1].header.frame_id} -> '
+                       f'{ekf[-1].child_frame_id}')
+            report.add('EKF 1 m forward',
+                       abs(forward['ekf'][0] - true_dist) < 0.02,
+                       f'EKF {forward["ekf"][0]:.3f} m, ground truth '
+                       f'{true_dist:.3f} m')
+            report.add('EKF 90 deg turn',
+                       abs(turn['ekf'][1] - true_turn) < 2.0,
+                       f'EKF {turn["ekf"][1]:.1f} deg, ground truth '
+                       f'{true_turn:.1f} deg (IMU gyro corrects the scrub)')
+        else:
+            report.add('EKF', None, 'not running (ekf:=false), skipped')
 
     # ------------------------------------------------------- performance
     print('\nPerformance', flush=True)
