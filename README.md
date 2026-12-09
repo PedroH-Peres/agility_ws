@@ -172,9 +172,12 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `collision` | `simple` | `simple`: boxes/cylinders fitted to the collision meshes (near real time); `mesh`: original meshes (accurate contact, several times slower) |
 | `robot_name` | `agility_01` | Model name in Gazebo |
 | `x`, `y`, `z` | `0.0`, `0.0`, `0.2` | Spawn position |
+| `yaw` | `0.0` | Spawn heading (rad) |
 | `rviz` | `false` | Open RViz2 with the robot model, the lidar point cloud and the camera images |
 | `ekf` | `true` | Fuse wheel odometry and IMU gyro (`robot_localization`): `/odometry/filtered` and the TF `odom -> base_link`; `false`: TF from the wheel odometry |
-| `ground_truth_tf` | `false` | Publish `world -> odom` so the Gazebo ground truth shows in RViz next to the odometry (visualization only, see [Odometry](#odometry)) |
+| `slam` | `none` | 2D lidar SLAM with `slam_toolbox`: `mapping` builds a new map, `localization` localizes in a saved map. Publishes `map -> odom`, see [Mapping and localization](#mapping-and-localization) |
+| `map` | (empty) | Saved map for `slam:=localization`, path without extension. Default: `agility_navigation/maps/<world>` |
+| `ground_truth_tf` | `false` | Publish `world -> odom` (`world -> map` with `slam`) so the Gazebo ground truth shows in RViz next to the robot's estimate (visualization only, see [Odometry](#odometry)) |
 | `camera_points` | `false` | Publish `/d435/points` and `/head_camera/points`, built from the depth images (costs CPU) |
 | `headless` | `false` | Run the Gazebo server without the GUI (sensors still render) |
 | `run` | `false` | Start the simulation running instead of paused |
@@ -248,9 +251,51 @@ The wheel odometry integrates the base twist fitted to the four wheel velocities
 
 The ground truth is a reference to measure that drift or to evaluate localization algorithms. Do not use it as an input of a method meant for the real robot. It is configured in `sensors.yaml` (`ground_truth`).
 
-TF tree: `odom -> base_link -> ...` (robot links, from `robot_state_publisher`). There is no `map` frame; a localization or SLAM node would publish `map -> odom`.
+TF tree: `odom -> base_link -> ...` (robot links, from `robot_state_publisher`). With `slam:=mapping` or `slam:=localization`, `slam_toolbox` adds `map -> odom` on top, see [Mapping and localization](#mapping-and-localization).
 
-**Compare in RViz**: `rviz:=true ground_truth_tf:=true` shows the trails of the EKF (green), the wheel odometry (orange) and the ground truth (white). `ground_truth_tf` publishes a static `world -> odom`, computed once after the robot settles, so the trails start together. It is for visualization only. Do not combine it with a SLAM or localization node that publishes `map -> odom`, because `odom` would then have two parents.
+**Compare in RViz**: `rviz:=true ground_truth_tf:=true` shows the trails of the EKF (green), the wheel odometry (orange) and the ground truth (white). `ground_truth_tf` publishes a static `world -> odom` (`world -> map` when SLAM runs), computed once after the robot settles, so the trails start together. It is for visualization only.
+
+### Mapping and localization
+
+2D SLAM with [`slam_toolbox`](https://github.com/SteveMacenski/slam_toolbox), in the `agility_navigation` package:
+
+1. `pointcloud_to_laserscan` turns the MID360 point cloud into a 360° `/scan` in `base_link`. It keeps points from 0.22 to 2.17 m above the floor and drops anything within 0.5 m of the base center (the robot's own body). The lidar is tilted 30° forward, so the area right behind the robot is only seen beyond about 4 m.
+2. `slam_toolbox` matches the scans to build `/map` (5 cm cells) and publishes `map -> odom`. This corrects the drift of the odometry (EKF), which keeps publishing `odom -> base_link`.
+
+**Build a map** (drive with the teleop, or along the fixed route of `drive_route.py`):
+
+```bash
+# Terminal 1
+ros2 launch agility_gazebo simulation.launch.py slam:=mapping rviz:=true
+
+# Terminal 2: drive around (teleop), or let the robot follow a route of the factory
+ros2 run agility_control agility_teleop.py
+ros2 run agility_navigation drive_route.py
+
+# Terminal 2, from the workspace root: save to src/agility_navigation/maps/factory.*
+ros2 run agility_navigation save_map.py
+colcon build --packages-select agility_navigation
+```
+
+`save_map.py` writes the pose graph (`.posegraph`, `.data`) used by `slam:=localization`, and an occupancy grid image (`.yaml`, `.pgm`) for Nav2. Use `--name <name>` or `--output <path>` for another map.
+
+**Localize in a saved map** (`maps/factory` comes with the repository):
+
+```bash
+ros2 launch agility_gazebo simulation.launch.py slam:=localization rviz:=true
+```
+
+The `map` frame is the pose where mapping started. `maps/factory` was built from the default spawn pose, so there `map` equals the Gazebo world frame, and the `x`, `y`, `yaw` launch arguments give the initial pose in the map as well. In RViz the fixed frame becomes `map`. The map is shown in gray and the 2D scan in red.
+
+`drive_route.py` also measures the error of `map -> base_link` (SLAM) and `odom -> base_link` (EKF) against the ground truth along the route (simulation only, it uses the ground truth to steer):
+
+| Run (factory route, about 45 m, 9 waypoints) | SLAM `map -> base_link`, final / max | EKF `odom -> base_link`, final / max |
+|---|---|---|
+| `slam:=mapping`, start at the origin | 1.1 cm, 0.2° / 9.2 cm, 0.3° | 5.9 cm, 0.0° / 6.1 cm, 0.2° |
+| `slam:=localization`, start at the origin | 2.0 cm, 0.3° / 7.9 cm, 2.9° | 9.6 cm, 0.2° / 10.2 cm, 0.2° |
+| `slam:=localization x:=-5 y:=2 yaw:=1.5708` | 0.7 cm, 0.3° / 8.5 cm, 0.4° | (odom starts at the spawn pose) |
+
+The odometry stays good here because the simulated gyro has no bias. The difference is that its error grows with distance, while the SLAM error stays bounded by the map. On the real robot, where the odometry drifts more, that difference matters.
 
 ### Worlds
 
@@ -321,10 +366,15 @@ agility_ws/
 │   │   ├── rviz/                 # simulation.rviz
 │   │   ├── scripts/              # prepare_urdf.py, add_sim_sensors.py, validate_sim.py
 │   │   └── worlds/               # factory.sdf, empty.sdf
-│   ├── agility_control/          # ros2_control configuration, swerve kinematics, teleop
-│   │   ├── config/               # controllers.yaml
+│   ├── agility_control/          # ros2_control configuration, swerve kinematics, teleop, EKF
+│   │   ├── config/               # controllers.yaml, ekf.yaml
 │   │   ├── scripts/              # add_sim_control.py, agility_teleop.py
 │   │   └── src/                  # swerve_kinematics.cpp
+│   ├── agility_navigation/       # 2D SLAM and localization (slam_toolbox)
+│   │   ├── config/               # pointcloud_to_laserscan, slam_toolbox mapping/localization
+│   │   ├── launch/               # slam.launch.py
+│   │   ├── maps/                 # saved maps (factory)
+│   │   └── scripts/              # save_map.py, drive_route.py
 │   └── openflex/                 # OpenFleX descriptions (submodules, unmodified)
 │       ├── base_model_interface_layer/
 │       ├── lift_slide_description/
@@ -356,6 +406,9 @@ agility_ws/
   - [x] IMU
   - [x] Lidar (Livox MID360)
   - [x] RGB-D cameras (RealSense D435, Orbbec Femto Bolt)
+- [x] Odometry (wheel odometry + IMU EKF)
+- [x] 2D mapping and localization (slam_toolbox)
+- [ ] Autonomous navigation (Nav2)
 - [ ] Manipulation-grade hand and finger collisions
 - [ ] Multi-robot simulation
 - [ ] Research work environment

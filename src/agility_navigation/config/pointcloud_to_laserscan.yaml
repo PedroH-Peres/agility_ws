@@ -1,0 +1,27 @@
+# MID360 point cloud -> 2D /scan for slam_toolbox (and later Nav2).
+#
+# The MID360 sits at the front of the base, 0.12 m above base_link, tilted
+# 30 deg: forward it sees down to the floor, backward only upward
+# (> 23 deg), so the area right behind the robot is not covered. Points are
+# expressed in base_link (0.17 m above the floor) and kept between
+# min_height and max_height:
+#   - min_height 0.05: 0.22 m above the floor, clear of the floor hits
+#     (0.02 m noise, base pitching while accelerating);
+#   - max_height 2.0: 2.17 m above the floor, below the cable trays.
+# range_min drops the robot's own body (column, arms): it measures the
+# distance to base_link in the plane, and the body hits stay within 0.45 m.
+
+pointcloud_to_laserscan:
+  ros__parameters:
+    use_sim_time: true
+    target_frame: base_link
+    transform_tolerance: 0.05
+    min_height: 0.05
+    max_height: 2.0
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.00698   # 0.4 deg, the horizontal lidar resolution
+    scan_time: 0.1             # 10 Hz
+    range_min: 0.5
+    range_max: 20.0
+    use_inf: true

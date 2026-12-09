@@ -133,6 +133,23 @@ def launch_setup(context):
     x = LaunchConfiguration('x').perform(context)
     y = LaunchConfiguration('y').perform(context)
     z = LaunchConfiguration('z').perform(context)
+    yaw = LaunchConfiguration('yaw').perform(context)
+    slam_mode = LaunchConfiguration('slam').perform(context)
+    use_slam = slam_mode != 'none'
+
+    # Fail before starting Gazebo if the map to localize in is missing
+    # (slam.launch.py checks it again when used on its own)
+    if slam_mode == 'localization':
+        map_path = LaunchConfiguration('map').perform(context) or str(
+            Path(get_package_share_directory('agility_navigation'))
+            / 'maps' / LaunchConfiguration('world').perform(context))
+
+        if not Path(map_path + '.posegraph').is_file():
+            raise RuntimeError(
+                f'No saved map at {map_path}.posegraph. Build one with '
+                'slam:=mapping and save it with "ros2 run '
+                'agility_navigation save_map.py" (then colcon build), or '
+                'pass map:=<path without extension>.')
     collision = LaunchConfiguration('collision').perform(context)
 
     controllers_file = control_dir / 'config' / 'controllers.yaml'
@@ -271,7 +288,8 @@ def launch_setup(context):
             '-file', str(simulation_sdf),
             '-x', x,
             '-y', y,
-            '-z', z
+            '-z', z,
+            '-Y', yaw
         ]
     )
 
@@ -310,7 +328,9 @@ def launch_setup(context):
         executable='rviz2',
         name='rviz2',
         output='log',
-        arguments=['-d', str(gazebo_dir / 'rviz' / 'simulation.rviz')],
+        # With SLAM the map frame is the fixed one
+        arguments=['-d', str(gazebo_dir / 'rviz' / 'simulation.rviz'),
+                   '-f', 'map' if use_slam else 'odom'],
         parameters=[{'use_sim_time': True}],
         condition=IfCondition(LaunchConfiguration('rviz'))
     )
@@ -373,13 +393,31 @@ def launch_setup(context):
         condition=IfCondition(LaunchConfiguration('ekf'))
     )
 
-    # Visualization only: world -> odom, to show /ground_truth/odom in RViz
+    # Visualization only: world -> odom (or world -> map with SLAM), to
+    # show /ground_truth/odom in RViz
     ground_truth_tf = Node(
         package='agility_gazebo',
         executable='ground_truth_tf.py',
         output='screen',
+        parameters=[{'use_sim_time': True,
+                     'frame': 'map' if use_slam else 'odom'}],
         condition=IfCondition(LaunchConfiguration('ground_truth_tf'))
     )
+
+    # 2D mapping or localization with slam_toolbox (agility_navigation)
+    slam = []
+    if use_slam:
+        slam.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(
+                Path(get_package_share_directory('agility_navigation'))
+                / 'launch' / 'slam.launch.py')),
+            launch_arguments={
+                'mode': slam_mode,
+                'map': LaunchConfiguration('map'),
+                'world': LaunchConfiguration('world'),
+                'x': x, 'y': y, 'yaw': yaw
+            }.items()
+        ))
 
     return [
         gazebo,
@@ -391,6 +429,7 @@ def launch_setup(context):
         ground_truth_tf,
         rviz,
         camera_points,
+        *slam,
 
         RegisterEventHandler(
             OnProcessExit(
@@ -433,6 +472,12 @@ def generate_launch_description():
         ),
 
         DeclareLaunchArgument(
+            'yaw',
+            default_value='0.0',
+            description='Initial heading of the robot (rad)'
+        ),
+
+        DeclareLaunchArgument(
             'world',
             default_value='factory',
             description='World file in agility_gazebo/worlds, without '
@@ -455,11 +500,27 @@ def generate_launch_description():
         ),
 
         DeclareLaunchArgument(
+            'slam',
+            default_value='none',
+            choices=['none', 'mapping', 'localization'],
+            description='2D lidar SLAM (agility_navigation): mapping builds '
+                        'a new map (save it with save_map.py); localization '
+                        'uses a saved map (map:=). Publishes map -> odom'
+        ),
+
+        DeclareLaunchArgument(
+            'map',
+            default_value='',
+            description='Saved map for slam:=localization, path without '
+                        'extension. Default: agility_navigation/maps/<world>'
+        ),
+
+        DeclareLaunchArgument(
             'ground_truth_tf',
             default_value='false',
-            description='Publish world -> odom so /ground_truth/odom shows '
-                        'in RViz next to the odometry (visualization only; '
-                        'not with SLAM/localization publishing map -> odom)'
+            description='Publish world -> odom (world -> map with slam) so '
+                        '/ground_truth/odom shows in RViz next to the '
+                        'odometry and SLAM poses (visualization only)'
         ),
 
         DeclareLaunchArgument(

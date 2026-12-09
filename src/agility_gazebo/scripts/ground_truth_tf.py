@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Publish a static TF world -> odom so the Gazebo ground truth
-(/ground_truth/odom, frame world) can be shown next to the odometry in RViz.
+Publish a static TF world -> <frame> so the Gazebo ground truth
+(/ground_truth/odom, frame world) can be shown in RViz next to the robot's
+own estimate. <frame> is the root of the robot's TF tree: odom, or map when
+SLAM/localization publishes map -> odom.
 
 The transform is computed once, after the robot has settled: the ground-truth
-pose of base_link in world combined with the current odom -> base_link from
-TF, at the same simulation time. From then on both trajectories start
-together and their difference is the odometry drift.
+pose of base_link in world combined with the current <frame> -> base_link
+from TF, at the same simulation time. From then on both trajectories start
+together and their difference is the estimation error (odometry drift, or
+SLAM error with frame map).
 
-Visualization only (launch argument ground_truth_tf:=true): do not run it
-together with a localization or SLAM node that publishes map -> odom, since
-odom would then have two parents.
+Visualization only (launch argument ground_truth_tf:=true).
 """
 
 import numpy as np
@@ -38,10 +39,10 @@ class GroundTruthTf(Node):
         super().__init__('ground_truth_tf')
 
         self.declare_parameter('ground_truth_topic', '/ground_truth/odom')
-        self.declare_parameter('odom_frame', 'odom')
+        self.declare_parameter('frame', 'odom')
         self.declare_parameter('base_frame', 'base_link')
 
-        self.odom_frame = self.get_parameter('odom_frame').value
+        self.frame = self.get_parameter('frame').value
         self.base_frame = self.get_parameter('base_frame').value
 
         self.buffer = tf2_ros.Buffer()
@@ -68,25 +69,25 @@ class GroundTruthTf(Node):
             return
 
         try:
-            odom_base = self.buffer.lookup_transform(
-                self.odom_frame, self.base_frame, msg.header.stamp).transform
+            frame_base = self.buffer.lookup_transform(
+                self.frame, self.base_frame, msg.header.stamp).transform
         except tf2_ros.TransformException:
             return   # TF not there yet for this time: try the next message
 
         pose = msg.pose.pose
         world_base = matrix(pose.position, pose.orientation)
-        world_odom = world_base @ np.linalg.inv(
-            matrix(odom_base.translation, odom_base.rotation))
+        world_frame = world_base @ np.linalg.inv(
+            matrix(frame_base.translation, frame_base.rotation))
 
-        w, x, y, z = tf.quaternion_from_matrix(world_odom)
+        w, x, y, z = tf.quaternion_from_matrix(world_frame)
 
         transform = TransformStamped()
         transform.header.stamp = msg.header.stamp
         transform.header.frame_id = msg.header.frame_id
-        transform.child_frame_id = self.odom_frame
+        transform.child_frame_id = self.frame
         (transform.transform.translation.x,
          transform.transform.translation.y,
-         transform.transform.translation.z) = world_odom[:3, 3]
+         transform.transform.translation.z) = world_frame[:3, 3]
         (transform.transform.rotation.x, transform.transform.rotation.y,
          transform.transform.rotation.z, transform.transform.rotation.w) = (
             x, y, z, w)
@@ -100,7 +101,7 @@ class GroundTruthTf(Node):
 
         t = transform.transform.translation
         self.get_logger().info(
-            f'Published {msg.header.frame_id} -> {self.odom_frame}: '
+            f'Published {msg.header.frame_id} -> {self.frame}: '
             f'({t.x:.3f}, {t.y:.3f}, {t.z:.3f})')
 
 

@@ -1,0 +1,31 @@
+# slam_toolbox, localization in a saved map (slam:=localization).
+# Loads the pose graph saved by save_map.py (map_file_name, set by the
+# launch file) and publishes map -> odom. The map is not extended; recent
+# scans are matched against it.
+# Unlisted parameters keep the slam_toolbox defaults.
+
+slam_toolbox:
+  ros__parameters:
+    use_sim_time: true
+    mode: localization
+
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_link
+    scan_topic: /scan
+
+    resolution: 0.05
+    min_laser_range: 0.5
+    max_laser_range: 20.0
+    map_update_interval: 2.0
+    transform_publish_period: 0.02
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+
+    minimum_travel_distance: 0.3
+    minimum_travel_heading: 0.3
+
+    # Scans kept for matching while localizing
+    scan_buffer_size: 3
+    scan_buffer_maximum_scan_distance: 10.0
+    do_loop_closing: true
