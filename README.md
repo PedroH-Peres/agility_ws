@@ -176,6 +176,7 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `rviz` | `false` | Open RViz2 with the robot model, the lidar point cloud and the camera images |
 | `ekf` | `true` | Fuse wheel odometry and IMU gyro (`robot_localization`): `/odometry/filtered` and the TF `odom -> base_link`; `false`: TF from the wheel odometry |
 | `slam` | `none` | 2D lidar SLAM with `slam_toolbox`: `mapping` builds a new map, `localization` localizes in a saved map. Publishes `map -> odom`, see [Mapping and localization](#mapping-and-localization) |
+| `nav` | `false` | Nav2 navigation: goals from RViz *2D Goal Pose* or `go_to.py`. Uses `slam:=localization` unless `slam` is set, see [Navigation](#navigation-nav2) |
 | `map` | (empty) | Saved map for `slam:=localization`, path without extension. Default: `agility_navigation/maps/<world>` |
 | `ground_truth_tf` | `false` | Publish `world -> odom` (`world -> map` with `slam`) so the Gazebo ground truth shows in RViz next to the robot's estimate (visualization only, see [Odometry](#odometry)) |
 | `camera_points` | `false` | Publish `/d435/points` and `/head_camera/points`, built from the depth images (costs CPU) |
@@ -297,6 +298,34 @@ The `map` frame is the pose where mapping started. `maps/factory` was built from
 
 The odometry stays good here because the simulated gyro has no bias. The difference is that its error grows with distance, while the SLAM error stays bounded by the map. On the real robot, where the odometry drifts more, that difference matters.
 
+### Navigation (Nav2)
+
+Autonomous navigation in the saved map with [Nav2](https://docs.nav2.org/) (`agility_navigation/config/nav2.yaml`). `nav:=true` also starts the localization (`slam:=localization`) unless `slam` is set, e.g. `slam:=mapping` to navigate while mapping.
+
+```bash
+# Terminal 1: wait for "Managed nodes are active"
+ros2 launch agility_gazebo simulation.launch.py nav:=true rviz:=true run:=true
+
+# Terminal 2: named places of config/places.yaml, visited in order
+ros2 run agility_navigation go_to.py --list
+ros2 run agility_navigation go_to.py electrical_cabinets transformer home
+ros2 run agility_navigation go_to.py --pose 2.0 -1.0 0.0     # x y yaw in the map
+```
+
+Or use **2D Goal Pose** in the RViz toolbar: click the destination and drag to set the heading. RViz shows the planned path (blue), the robot footprint (cyan) and the local costmap. The global costmap is in the display list, disabled by default. **2D Pose Estimate** resets the localization if the robot is lost.
+
+| Component | Choice |
+|---|---|
+| Planner | NavFn (Dijkstra) on the global costmap: saved map + `/scan`, 0.7 m inflation |
+| Controller | MPPI, `Omni` motion model (vx, vy, wz): up to 0.5 m/s forward, 0.35 m/s backward, 0.15 m/s sideways, 1.0 rad/s |
+| Velocity | `controller_server -> /cmd_vel_nav -> velocity_smoother -> /cmd_vel -> swerve_kinematics` (accel. 0.8 m/s², 1.5 rad/s²) |
+| Footprint | 0.68 x 0.70 m rectangle (x -0.30..0.38, y ±0.35 in `base_link`), wheels steered 90° and D435 included |
+| Recoveries | Default Nav2 behavior tree: clear costmaps, spin, wait, back up |
+
+The base is holonomic, but the controller is tuned to drive forward. The tilted MID360 sees well in front of the robot and is blind behind it within about 4 m, and `PreferForwardCritic` only penalizes reversing. Sideways speed is therefore limited to small corrections and the final approach, and `PathAngleCritic` turns the front toward the path. Over `go_to.py electrical_cabinets transformer home` (about 45 m), 4% of the velocity commands were mostly sideways. The robot averaged about 0.4 m/s in simulation time and stopped 2.4 cm and 5° from the home pose (goal tolerance 0.10 m, 0.10 rad). The legs took 24, 50 and 34 s of simulation time, which at the 0.5x real-time factor of a headless run is twice that in wall time.
+
+The footprint covers the arms in their rest pose only: an arm reaching outside of it is not checked against obstacles.
+
 ### Worlds
 
 **`factory`**: 30 x 20 m factory hall. The robot spawns in the main aisle, facing +x.
@@ -341,6 +370,7 @@ The cameras and the lidar are rendering sensors, the most expensive part of the 
 
 - **`ros2 topic list` hangs or shows no simulation topics**: the ROS 2 daemon was started by a terminal without the local DDS configuration. Run `ros2 daemon stop`; the next `ros2` command starts a new daemon with the current terminal's environment. `--no-daemon` bypasses it (e.g. `ros2 topic list --no-daemon`).
 - **The teleop or `ros2` commands do not see the simulation**: both terminals must have run `source install/setup.bash` after the last build (same `CYCLONEDDS_URI` and `ROS_DOMAIN_ID`). The launch file warns if `CYCLONEDDS_URI` is not set.
+- **Nav2 `lifecycle_manager` dies with `libdiagnostic_updater.so: cannot open shared object file`**: the installed `ros-humble-diagnostic-updater` is older than the one Nav2 was built against. Run `sudo apt install --only-upgrade ros-humble-diagnostic-updater`, or `sudo apt update && sudo apt upgrade` to bring all ROS packages to the same release.
 - **"Gazebo is already running"**: a previous simulation is still alive (e.g. suspended with Ctrl+Z). Stop it with the `kill` command printed by the launch file.
 
 ## Known limitations
@@ -370,11 +400,11 @@ agility_ws/
 │   │   ├── config/               # controllers.yaml, ekf.yaml
 │   │   ├── scripts/              # add_sim_control.py, agility_teleop.py
 │   │   └── src/                  # swerve_kinematics.cpp
-│   ├── agility_navigation/       # 2D SLAM and localization (slam_toolbox)
-│   │   ├── config/               # pointcloud_to_laserscan, slam_toolbox mapping/localization
-│   │   ├── launch/               # slam.launch.py
+│   ├── agility_navigation/       # 2D SLAM, localization (slam_toolbox) and navigation (Nav2)
+│   │   ├── config/               # scan, slam_toolbox, nav2.yaml, places.yaml
+│   │   ├── launch/               # slam.launch.py, navigation.launch.py
 │   │   ├── maps/                 # saved maps (factory)
-│   │   └── scripts/              # save_map.py, drive_route.py
+│   │   └── scripts/              # save_map.py, drive_route.py, go_to.py
 │   └── openflex/                 # OpenFleX descriptions (submodules, unmodified)
 │       ├── base_model_interface_layer/
 │       ├── lift_slide_description/
@@ -408,7 +438,7 @@ agility_ws/
   - [x] RGB-D cameras (RealSense D435, Orbbec Femto Bolt)
 - [x] Odometry (wheel odometry + IMU EKF)
 - [x] 2D mapping and localization (slam_toolbox)
-- [ ] Autonomous navigation (Nav2)
+- [x] Autonomous navigation (Nav2)
 - [ ] Manipulation-grade hand and finger collisions
 - [ ] Multi-robot simulation
 - [ ] Research work environment

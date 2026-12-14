@@ -3,7 +3,7 @@
 <package format="3">
   <name>agility_navigation</name>
   <version>0.0.0</version>
-  <description>Mapping and localization (slam_toolbox) for the Agility A2 Flex Ultra</description>
+  <description>Mapping, localization (slam_toolbox) and navigation (Nav2) for the Agility A2 Flex Ultra</description>
   <maintainer email="pedrohperescode@gmail.com">pedrohperes</maintainer>
   <license>Apache-2.0</license>
 
@@ -15,6 +15,17 @@
   <exec_depend>pointcloud_to_laserscan</exec_depend>
   <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>nav2_controller</exec_depend>
+  <exec_depend>nav2_planner</exec_depend>
+  <exec_depend>nav2_navfn_planner</exec_depend>
+  <exec_depend>nav2_mppi_controller</exec_depend>
+  <exec_depend>nav2_behaviors</exec_depend>
+  <exec_depend>nav2_bt_navigator</exec_depend>
+  <exec_depend>nav2_waypoint_follower</exec_depend>
+  <exec_depend>nav2_velocity_smoother</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>nav2_simple_commander</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>tf2_ros_py</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>

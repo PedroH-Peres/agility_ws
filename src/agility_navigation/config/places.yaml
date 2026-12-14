@@ -1,0 +1,14 @@
+# Named places of the factory world for go_to.py: [x, y, yaw] in the map
+# frame (m, m, rad). maps/factory was built from the default spawn pose, so
+# the map frame equals the Gazebo world frame. Working poses face the
+# equipment with the robot's front (x 0.38 m from base_link) about 0.4 to
+# 0.7 m away from it.
+
+factory:
+  home: [0.0, 0.0, 0.0]
+  electrical_cabinets: [-3.0, 8.7, 1.5708]    # cabinets on the north wall
+  wall_outlets: [1.0, 8.9, 1.5708]            # outlets at 0.4 and 1.1 m
+  industrial_sockets: [4.0, 8.9, 1.5708]
+  conveyor: [-7.0, 2.4, 1.5708]
+  storage_racks: [-9.5, -7.6, -1.5708]
+  transformer: [11.0, -5.2, -1.5708]          # inside the fenced HV yard

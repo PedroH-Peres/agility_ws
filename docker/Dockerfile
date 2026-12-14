@@ -33,6 +33,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-humble-pointcloud-to-laserscan \
         ros-humble-slam-toolbox \
         ros-humble-nav2-map-server \
+        ros-humble-navigation2 \
+        ros-humble-nav2-mppi-controller \
         ros-humble-rclcpp-components \
         ros-humble-xacro \
         ros-humble-robot-state-publisher \

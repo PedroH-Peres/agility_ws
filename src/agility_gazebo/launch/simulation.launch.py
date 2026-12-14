@@ -135,6 +135,14 @@ def launch_setup(context):
     z = LaunchConfiguration('z').perform(context)
     yaw = LaunchConfiguration('yaw').perform(context)
     slam_mode = LaunchConfiguration('slam').perform(context)
+    use_nav = LaunchConfiguration('nav').perform(context).lower() in (
+        'true', '1', 'yes')
+
+    # Nav2 needs map -> odom: localize in the saved map unless a SLAM mode
+    # was chosen (slam:=mapping navigates while mapping)
+    if use_nav and slam_mode == 'none':
+        slam_mode = 'localization'
+
     use_slam = slam_mode != 'none'
 
     # Fail before starting Gazebo if the map to localize in is missing
@@ -419,6 +427,14 @@ def launch_setup(context):
             }.items()
         ))
 
+    # Nav2 navigation servers (agility_navigation/config/nav2.yaml)
+    if use_nav:
+        slam.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(
+                Path(get_package_share_directory('agility_navigation'))
+                / 'launch' / 'navigation.launch.py'))
+        ))
+
     return [
         gazebo,
         robot_state_publisher,
@@ -506,6 +522,14 @@ def generate_launch_description():
             description='2D lidar SLAM (agility_navigation): mapping builds '
                         'a new map (save it with save_map.py); localization '
                         'uses a saved map (map:=). Publishes map -> odom'
+        ),
+
+        DeclareLaunchArgument(
+            'nav',
+            default_value='false',
+            description='Nav2 navigation (agility_navigation): goals from '
+                        'RViz "2D Goal Pose" or go_to.py. Uses '
+                        'slam:=localization unless slam is set'
         ),
 
         DeclareLaunchArgument(
