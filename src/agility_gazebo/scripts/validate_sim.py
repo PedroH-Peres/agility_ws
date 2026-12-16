@@ -10,6 +10,8 @@ fails. Takes about 3 to 4 minutes.
     ros2 run agility_gazebo validate_sim.py
     ros2 run agility_gazebo validate_sim.py --world empty
     ros2 run agility_gazebo validate_sim.py --no-launch   # running simulation
+    ros2 run agility_gazebo validate_sim.py --nav         # + localization, Nav2
+    ros2 run agility_gazebo validate_sim.py --no-cameras  # faster, no GPU needed
 
 Expected controllers and sensors come from agility_control/config/
 controllers.yaml and agility_gazebo/config/sensors.yaml, so new entries are
@@ -120,10 +122,11 @@ def real_time_factor():
 # --------------------------------------------------------------------------
 # simulation process
 
-def start_simulation(world, log_path):
+def start_simulation(world, log_path, nav, cameras):
     command = [
         'ros2', 'launch', 'agility_gazebo', 'simulation.launch.py',
-        'headless:=true', 'run:=true', f'world:={world}'
+        'headless:=true', 'run:=true', f'world:={world}',
+        f'nav:={str(nav).lower()}', f'cameras:={str(cameras).lower()}'
     ]
     log = open(log_path, 'w')
     return subprocess.Popen(
@@ -175,7 +178,8 @@ def rate(messages):
 # --------------------------------------------------------------------------
 # checks (import rclpy only after the ROS environment is final)
 
-def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
+def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout,
+               nav_places=None):
 
     import rclpy
     import tf2_ros
@@ -362,6 +366,12 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
             error = angle_between(mount, measured)
             report.add(f'{name} orientation', error < 3.0,
                        f'{error:.1f} deg from the mounting rotation')
+            gyro = np.array([[m.angular_velocity.x, m.angular_velocity.y,
+                              m.angular_velocity.z] for m in msgs]).mean(axis=0)
+            report.add(f'{name} gyro bias', None,
+                       f'{np.abs(gyro).max():.4f} rad/s at rest (largest '
+                       f'axis; configured stddev '
+                       f'{cfg.get("angular_velocity_bias_stddev", 0)})')
 
         elif cfg['type'] == 'gpu_lidar':
             msgs = buffers[name]
@@ -634,6 +644,11 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
         else:
             report.add('EKF', None, 'not running (ekf:=false), skipped')
 
+    # ------------------------------------------- localization, navigation
+    if nav_places is not None and truth_name:
+        run_nav_checks(report, node, spin, wait_until, transform, planar,
+                       buffers[truth_name], nav_places)
+
     # ------------------------------------------------------- performance
     print('\nPerformance', flush=True)
     rtf = real_time_factor()
@@ -641,6 +656,108 @@ def run_checks(report, controllers_cfg, sensors_cfg, ready_timeout):
 
     node.destroy_node()
     rclpy.try_shutdown()
+
+
+# Places of agility_navigation/config/places.yaml visited by --nav, and the
+# pose tolerance at arrival: Nav2 goal tolerance (0.10 m, 0.10 rad) plus
+# the localization error
+NAV_PLACES = ('wall_outlets', 'home')
+NAV_TOLERANCE = (0.20, math.radians(8.0))
+
+
+def run_nav_checks(report, node, spin, wait_until, transform, planar,
+                   truth, places):
+    """Localization (slam_toolbox) and Nav2 goals against the ground truth.
+    Needs a map whose frame equals the Gazebo world (maps/factory)."""
+
+    import rclpy
+
+    from geometry_msgs.msg import PoseStamped
+    from lifecycle_msgs.srv import GetState
+    from nav2_msgs.action import NavigateToPose
+    from rclpy.action import ActionClient
+
+    print('\nLocalization and navigation', flush=True)
+
+    state_client = node.create_client(GetState, '/bt_navigator/get_state')
+
+    def nav2_active():
+        if not state_client.wait_for_service(timeout_sec=1.0):
+            return False
+        future = state_client.call_async(GetState.Request())
+        rclpy.spin_until_future_complete(node, future, timeout_sec=5.0)
+        result = future.result()
+        return result is not None and result.current_state.label == 'active'
+
+    ok = wait_until(nav2_active, 120)
+    report.add('Nav2 active', ok, 'bt_navigator active' if ok
+               else 'bt_navigator not active after 120 s')
+    if not ok:
+        return
+
+    def localization_error():
+        tf = transform('map', 'base_link')
+        q = tf.rotation
+        x, y = tf.translation.x, tf.translation.y
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y),
+                         1 - 2 * (q.y * q.y + q.z * q.z))
+        tx, ty, tyaw = planar(truth[-1])
+        return (math.hypot(x - tx, y - ty),
+                abs(math.degrees(math.atan2(math.sin(yaw - tyaw),
+                                            math.cos(yaw - tyaw)))))
+
+    try:
+        distance, angle = localization_error()
+        report.add('localization', distance < 0.10 and angle < 3.0,
+                   f'map -> base_link {distance * 100:.1f} cm, '
+                   f'{angle:.1f} deg from the ground truth')
+    except Exception as error:  # tf2 lookup exceptions
+        report.add('localization', False, f'no map -> base_link: {error}')
+        return
+
+    client = ActionClient(node, NavigateToPose, '/navigate_to_pose')
+    if not client.wait_for_server(timeout_sec=30.0):
+        report.add('Nav2 goals', False, '/navigate_to_pose not available')
+        return
+
+    for name in NAV_PLACES:
+        x, y, yaw = places[name]
+        goal = NavigateToPose.Goal()
+        goal.pose = PoseStamped()
+        goal.pose.header.frame_id = 'map'
+        goal.pose.pose.position.x = float(x)
+        goal.pose.pose.position.y = float(y)
+        goal.pose.pose.orientation.z = math.sin(yaw / 2)
+        goal.pose.pose.orientation.w = math.cos(yaw / 2)
+
+        accepted = client.send_goal_async(goal)
+        wait_until(accepted.done, 30)
+        handle = accepted.result() if accepted.done() else None
+        if handle is None or not handle.accepted:
+            report.add(f'Nav2 goal {name}', False, 'goal rejected')
+            continue
+
+        result = handle.get_result_async()
+        start = planar(truth[-1])
+        travelled = math.hypot(x - start[0], y - start[1])
+        # ~0.4 m/s in simulation time; wall time depends on the real-time
+        # factor, so allow plenty
+        wait_until(result.done, 60 + 40 * travelled)
+        if not result.done():
+            handle.cancel_goal_async()
+            spin(1.0)
+
+        tx, ty, tyaw = planar(truth[-1])
+        distance = math.hypot(tx - x, ty - y)
+        angle = abs(math.atan2(math.sin(tyaw - yaw), math.cos(tyaw - yaw)))
+        succeeded = (result.done() and result.result().status == 4)
+        report.add(f'Nav2 goal {name}',
+                   succeeded and distance < NAV_TOLERANCE[0]
+                   and angle < NAV_TOLERANCE[1],
+                   ('reached' if succeeded else 'not reached')
+                   + f' ({travelled:.1f} m away), ground truth '
+                   f'{distance * 100:.1f} cm, {math.degrees(angle):.1f} deg '
+                   f'from the goal')
 
 
 def lidar_topic(cfg):
@@ -684,7 +801,16 @@ def main():
                              '(robot at rest, simulation playing)')
     parser.add_argument('--timeout', type=float, default=180.0,
                         help='seconds to wait for the controllers')
+    parser.add_argument('--nav', action='store_true',
+                        help='also start the localization and Nav2 and '
+                             'check them (factory world, saved map)')
+    parser.add_argument('--no-cameras', action='store_true',
+                        help='leave the RGB-D cameras out (cameras:=false): '
+                             'faster, and runs without a GPU')
     args = parser.parse_args()
+
+    if args.nav and args.world != 'factory':
+        parser.error('--nav needs the factory world (saved map)')
 
     controllers_cfg = yaml.safe_load(
         (Path(get_package_share_directory('agility_control'))
@@ -692,6 +818,16 @@ def main():
     sensors_cfg = yaml.safe_load(
         (Path(get_package_share_directory('agility_gazebo'))
          / 'config' / 'sensors.yaml').read_text()) or {}
+
+    if args.no_cameras:
+        sensors_cfg = {name: cfg for name, cfg in sensors_cfg.items()
+                       if name == 'frames' or cfg.get('type') != 'rgbd_camera'}
+
+    nav_places = None
+    if args.nav:
+        nav_places = yaml.safe_load(
+            (Path(get_package_share_directory('agility_navigation'))
+             / 'config' / 'places.yaml').read_text())[args.world]
 
     process = None
     log_path = None
@@ -705,12 +841,14 @@ def main():
             f'agility_validate_{os.getpid()}.log'
         print(f'Starting headless simulation (world {args.world}, domain '
               f'{os.environ["ROS_DOMAIN_ID"]}), log: {log_path}', flush=True)
-        process = start_simulation(args.world, log_path)
+        process = start_simulation(args.world, log_path, args.nav,
+                                   not args.no_cameras)
 
     report = Report()
 
     try:
-        run_checks(report, controllers_cfg, sensors_cfg, args.timeout)
+        run_checks(report, controllers_cfg, sensors_cfg, args.timeout,
+                   nav_places)
     except Exception as error:  # report what broke instead of a traceback
         report.add('validation run', False, f'{type(error).__name__}: {error}')
     finally:

@@ -159,6 +159,8 @@ def launch_setup(context):
                 'agility_navigation save_map.py" (then colcon build), or '
                 'pass map:=<path without extension>.')
     collision = LaunchConfiguration('collision').perform(context)
+    use_cameras = LaunchConfiguration('cameras').perform(context).lower() in (
+        'true', '1', 'yes')
 
     controllers_file = control_dir / 'config' / 'controllers.yaml'
     sensors_file = gazebo_dir / 'config' / 'sensors.yaml'
@@ -211,7 +213,9 @@ def launch_setup(context):
         str(gazebo_dir / 'scripts' / 'add_sim_sensors.py'),
         '--input', str(control_urdf),
         '--output', str(simulation_urdf),
-        '--sensors', str(sensors_file)
+        '--sensors', str(sensors_file),
+        # cameras:=false leaves the RGB-D cameras out (rendering cost)
+        *([] if use_cameras else ['--disable-type', 'rgbd_camera'])
     ], check=True)
 
     # Convert URDF to SDF
@@ -350,7 +354,7 @@ def launch_setup(context):
     cameras = [
         name for name, sensor in sensors.items()
         if name != 'frames' and sensor.get('enabled', True)
-        and sensor.get('type') == 'rgbd_camera'
+        and sensor.get('type') == 'rgbd_camera' and use_cameras
     ]
 
     camera_points = ComposableNodeContainer(
@@ -545,6 +549,14 @@ def generate_launch_description():
             description='Publish world -> odom (world -> map with slam) so '
                         '/ground_truth/odom shows in RViz next to the '
                         'odometry and SLAM poses (visualization only)'
+        ),
+
+        DeclareLaunchArgument(
+            'cameras',
+            default_value='true',
+            description='Simulate the RGB-D cameras (D435, head camera). '
+                        'false: faster simulation when they are not needed '
+                        '(navigation, control)'
         ),
 
         DeclareLaunchArgument(

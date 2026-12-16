@@ -136,6 +136,8 @@ Check the whole simulation (about 2 minutes, no window):
 ros2 run agility_gazebo validate_sim.py                  # factory world
 ros2 run agility_gazebo validate_sim.py --world empty
 ros2 run agility_gazebo validate_sim.py --no-launch      # an already running simulation
+ros2 run agility_gazebo validate_sim.py --nav            # also localization and Nav2 (about 5 minutes)
+ros2 run agility_gazebo validate_sim.py --no-cameras     # without the RGB-D cameras (faster, no GPU needed)
 ```
 
 It starts its own headless simulation in an isolated ROS domain and Gazebo partition (an open simulation is not affected), then checks:
@@ -144,9 +146,12 @@ It starts its own headless simulation in an isolated ROS domain and Gazebo parti
 - every enabled sensor: rate, frame, size, intrinsics, IMU gravity and orientation, lidar ground height, camera depth;
 - lift, head, both arms (holding at rest and following a trajectory) and grippers (open/close cycles);
 - the base: forward and sideways speed (ground truth from Gazebo), rotation (IMU gyro), no tipping when reversing;
-- the odometry: wheel odometry and EKF topics and TF, 1 m forward and a 90° turn against the ground truth (the wheel odometry turn error is reported for information).
+- the odometry: wheel odometry and EKF topics and TF, 1 m forward and a 90° turn against the ground truth (the wheel odometry turn error is reported for information);
+- with `--nav`: Nav2 active, localization in the saved map against the ground truth, and two Nav2 goals (`wall_outlets`, then `home`) reached within 0.20 m and 8° of the goal, measured with the ground truth.
 
 It prints a report and exits with a non-zero code if a check fails. Expected controllers and sensors are read from `controllers.yaml` and `sensors.yaml`, so new entries are checked automatically. Run it before pushing changes.
+
+**Continuous integration**: `.github/workflows/validate.yml` runs `validate_sim.py --no-cameras --nav` in the Docker image on every pull request and push to `main`. GitHub runners have no GPU, so Gazebo renders the lidar in software, and the cameras are left out. Check the result in the *Actions* tab of the repository, or on the pull request.
 
 ## Robot Visualization
 
@@ -179,6 +184,7 @@ ros2 launch agility_gazebo simulation.launch.py world:=factory collision:=simple
 | `nav` | `false` | Nav2 navigation: goals from RViz *2D Goal Pose* or `go_to.py`. Uses `slam:=localization` unless `slam` is set, see [Navigation](#navigation-nav2) |
 | `map` | (empty) | Saved map for `slam:=localization`, path without extension. Default: `agility_navigation/maps/<world>` |
 | `ground_truth_tf` | `false` | Publish `world -> odom` (`world -> map` with `slam`) so the Gazebo ground truth shows in RViz next to the robot's estimate (visualization only, see [Odometry](#odometry)) |
+| `cameras` | `true` | Simulate the RGB-D cameras; `false` leaves them out, for a faster simulation when they are not needed (navigation, control) |
 | `camera_points` | `false` | Publish `/d435/points` and `/head_camera/points`, built from the depth images (costs CPU) |
 | `headless` | `false` | Run the Gazebo server without the GUI (sensors still render) |
 | `run` | `false` | Start the simulation running instead of paused |
@@ -295,8 +301,9 @@ The `map` frame is the pose where mapping started. `maps/factory` was built from
 | `slam:=mapping`, start at the origin | 1.1 cm, 0.2° / 9.2 cm, 0.3° | 5.9 cm, 0.0° / 6.1 cm, 0.2° |
 | `slam:=localization`, start at the origin | 2.0 cm, 0.3° / 7.9 cm, 2.9° | 9.6 cm, 0.2° / 10.2 cm, 0.2° |
 | `slam:=localization x:=-5 y:=2 yaw:=1.5708` | 0.7 cm, 0.3° / 8.5 cm, 0.4° | (odom starts at the spawn pose) |
+| `slam:=localization`, start at the origin, **gyro bias** (current default) | 1.6 cm, 0.5° / 8.8 cm, 0.8° | 86.3 cm, 12.1° / 182.4 cm, 12.1° |
 
-The odometry stays good here because the simulated gyro has no bias. The difference is that its error grows with distance, while the SLAM error stays bounded by the map. On the real robot, where the odometry drifts more, that difference matters.
+The first three runs used an ideal gyro, so the odometry stayed within 10 cm. The last one uses the gyro bias of `sensors.yaml` (see [Sensors](#sensors)), as on the real robot: the EKF yaw drifts by 12° and the odometry ends almost 1 m off, while the SLAM error stays within centimeters, bounded by the map. The bias is drawn at each start, so the odometry drift changes from run to run.
 
 ### Navigation (Nav2)
 
@@ -349,6 +356,8 @@ The environment models are in `agility_gazebo/models` and can be reused in other
 
 Sensors are configured in `agility_gazebo/config/sensors.yaml` and bridged to ROS through `agility_gazebo/config/ros_gz_bridge.yaml`. The IMU is mounted with the lidar (roll -30°, yaw -90° from `base_link`), so at rest gravity shows on two of its axes. Use TF to express the data in `base_link`. The orientation is reported in a world-fixed ENU frame.
 
+The IMU noise follows a MEMS IMU of the TDK ICM-40609 class. On top of white noise, each gyro axis has a constant bias drawn at startup (standard deviation 0.001 rad/s, about 3.4°/min, the residual after the usual calibration at rest) and a slow variation (about 4°/h). The accelerometer has a 0.02 m/s² bias. The gyro bias makes the EKF yaw drift slowly, as on the real robot; localization (SLAM) corrects it. `validate_sim.py` reports the bias measured at rest. Set the `*_bias_*` values in `sensors.yaml` to 0 for an ideal sensor.
+
 The lidar covers the MID360 field of view (360° horizontal, -7° to +52° vertical, 0.1 to 40 m, 2 cm noise) with a regular grid of 900 x 32 rays (28 800 points per cloud, fields `x y z intensity ring`). The real sensor uses a non-repetitive pattern. It is mounted tilted like the IMU, and part of the cloud hits the robot's own body, as on the real robot. The lidar is a GPU (rendering) sensor: it sees the visual geometry, and with `headless:=true` Gazebo renders without a window (EGL). Edit `config/sensors.yaml` to change the resolution, or set `enabled: false` to save CPU/GPU. The point cloud is shown by `rviz:=true`; in your own RViz2 use the fixed frame `odom` (or `base_link`) and run it on simulation time (`use_sim_time`).
 
 The cameras publish color images (`rgb8`), depth images (`32FC1`, meters) and camera info, all in their optical frames.
@@ -360,7 +369,7 @@ The cameras publish color images (`rgb8`), depth images (`32FC1`, meters) and ca
 
 The real sensors go up to 1920 x 1080 (D435) and 3840 x 2160 (Femto Bolt). The head camera follows the head pitch and yaw. The vendor URDF only has a mesh for it, so its frames (`head_camera_link`, `head_camera_optical_frame`) are added to the simulation model from the `frames:` section of `sensors.yaml`. Camera point clouds are off by default: `camera_points:=true` builds them with `depth_image_proc` (topics `/<camera>/points`, best-effort QoS).
 
-The cameras and the lidar are rendering sensors, the most expensive part of the simulation. With all sensors enabled the simulation ran at about 0.7x real time on the development laptop (headless). Lower `width`, `height` or `update_rate`, or set `enabled: false` in `sensors.yaml`, to trade sensor detail for speed.
+The cameras and the lidar are rendering sensors, the most expensive part of the simulation. With all sensors enabled the simulation ran at about 0.7x real time on the development laptop (headless). Lower `width`, `height` or `update_rate`, or set `enabled: false` in `sensors.yaml`, to trade sensor detail for speed. `cameras:=false` leaves both cameras out for one launch, e.g. for navigation work.
 
 ### Local communication
 
@@ -412,6 +421,7 @@ agility_ws/
 │       ├── openarmx_head_description/
 │       └── openarmx_integrated_description/
 ├── docker/                       # Dockerfile, entrypoint.sh, run.sh
+├── .github/workflows/            # CI: validate.yml (validation in Docker)
 ├── .devcontainer/                # VS Code dev container
 ├── docs/
 ├── .gitignore

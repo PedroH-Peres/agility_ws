@@ -11,9 +11,17 @@ imu:
   link: imu_link
   topic: /imu/data          # Gazebo and ROS topic (sensor_msgs/Imu)
   update_rate: 200.0        # Hz, simulation time
-  # Gaussian white noise, typical of a MEMS IMU
+  # MEMS IMU (TDK ICM-40609 class). White noise:
   angular_velocity_stddev: 0.0005     # rad/s
   linear_acceleration_stddev: 0.01    # m/s^2
+  # Bias: a constant offset per axis drawn at startup (residual after the
+  # usual gyro calibration at rest), plus a slow variation. The gyro bias is
+  # what makes the yaw of the odometry (EKF) drift: 0.001 rad/s is about
+  # 3.4 deg per minute. Set to 0 for an ideal sensor.
+  angular_velocity_bias_stddev: 0.001                 # rad/s
+  angular_velocity_dynamic_bias_stddev: 0.00002       # rad/s (~4 deg/h)
+  angular_velocity_dynamic_bias_correlation_time: 400.0   # s
+  linear_acceleration_bias_stddev: 0.02               # m/s^2 (~2 mg)
 
 lidar:
   enabled: true

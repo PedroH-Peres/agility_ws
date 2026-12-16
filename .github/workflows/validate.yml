@@ -1,0 +1,51 @@
+# End-to-end validation of the simulation on every pull request and push to
+# main: builds the Docker image (docker/Dockerfile) and runs
+# validate_sim.py inside it, headless and without a GPU (software rendering).
+# The cameras are left out (--no-cameras): without a GPU they would slow the
+# simulation too much. Lidar, IMU, controllers, odometry, EKF, localization
+# and Nav2 are checked.
+
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+
+      - name: Fetch Git LFS files of the submodules
+        run: git submodule foreach --recursive 'git lfs pull'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          tags: agility_sim
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Validate (headless, software rendering)
+        run: |
+          docker run --rm --ipc host agility_sim \
+            ros2 run agility_gazebo validate_sim.py --no-cameras --nav

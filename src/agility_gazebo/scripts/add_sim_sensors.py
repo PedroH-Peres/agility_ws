@@ -33,10 +33,22 @@ SYSTEMS = {
 }
 
 
-def noise(parent, stddev):
+def noise(parent, stddev, bias=None):
+    """
+    Gaussian noise. bias (optional) adds the bias terms of a MEMS sensor:
+      bias_stddev: constant offset per axis, drawn once at startup
+        (Gazebo picks |N(0, bias_stddev)| with a random sign)
+      dynamic_bias_stddev, dynamic_bias_correlation_time: slow random
+        variation of the bias (first-order Gauss-Markov process)
+    """
     element = ET.SubElement(parent, 'noise', {'type': 'gaussian'})
     ET.SubElement(element, 'mean').text = '0.0'
     ET.SubElement(element, 'stddev').text = str(stddev)
+
+    for key, value in (bias or {}).items():
+        ET.SubElement(element, key).text = str(value)
+    if bias and 'bias_stddev' in bias:
+        ET.SubElement(element, 'bias_mean').text = '0.0'
 
 
 def imu_sensor(name, config):
@@ -55,11 +67,16 @@ def imu_sensor(name, config):
     reference = ET.SubElement(imu, 'orientation_reference_frame')
     ET.SubElement(reference, 'localization').text = 'ENU'
 
-    for group, key in (('angular_velocity', 'angular_velocity_stddev'),
-                       ('linear_acceleration', 'linear_acceleration_stddev')):
+    bias_keys = ('bias_stddev', 'dynamic_bias_stddev',
+                 'dynamic_bias_correlation_time')
+
+    for group in ('angular_velocity', 'linear_acceleration'):
+        bias = {key: config[f'{group}_{key}'] for key in bias_keys
+                if config.get(f'{group}_{key}')}
         element = ET.SubElement(imu, group)
         for axis in ('x', 'y', 'z'):
-            noise(ET.SubElement(element, axis), config[key])
+            noise(ET.SubElement(element, axis), config[f'{group}_stddev'],
+                  bias)
 
     return sensor
 
@@ -211,6 +228,10 @@ def main():
     parser.add_argument('--input', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--sensors', required=True)
+    parser.add_argument('--disable-type', action='append', default=[],
+                        metavar='TYPE',
+                        help='Leave out the sensors of this type (e.g. '
+                             'rgbd_camera); can be repeated')
     args = parser.parse_args()
 
     tree = ET.parse(args.input)
@@ -227,6 +248,10 @@ def main():
 
         if not sensor.get('enabled', True):
             print(f'[SENSOR] {name}: disabled')
+            continue
+
+        if sensor['type'] in args.disable_type:
+            print(f'[SENSOR] {name}: {sensor["type"]} disabled by argument')
             continue
 
         kind = sensor['type']
